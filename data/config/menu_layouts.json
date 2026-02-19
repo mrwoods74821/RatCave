@@ -1,0 +1,11 @@
+﻿{
+  "main_menu": {
+    "buttons": [
+      "New Game",
+      "Continue",
+      "Options",
+      "Extras",
+      "Custom night"
+    ]
+  }
+}
