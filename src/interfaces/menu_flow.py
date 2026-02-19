@@ -4,6 +4,7 @@ import time
 from pathlib import Path
 
 import sdl2
+import sdl2.sdlmixer as sdlmixer
 
 from src.interfaces.asset_loader import AssetLoader
 from src.interfaces.asset_paths import get_interface_asset_paths
@@ -21,6 +22,7 @@ class MainMenuFlow:
     def run(self) -> None:
         paths = get_interface_asset_paths(self.project_root)
         asset_loader = AssetLoader(self.renderer)
+        menu_music = None
 
         try:
             warning_screen = WarningScreenInterface(
@@ -65,10 +67,20 @@ class MainMenuFlow:
 
                 sdl2.SDL_Delay(10)
 
+            if not paths.menu_music.exists():
+                raise FileNotFoundError(f"Menu music not found: {paths.menu_music}")
+
+            menu_music = sdlmixer.Mix_LoadMUS(str(paths.menu_music).encode("utf-8"))
+            if not menu_music:
+                raise RuntimeError(f"Failed to load menu music: {paths.menu_music}")
+
             running = True
+            music_started = False
             last_time = time.perf_counter()
             menu_intro_elapsed = 0.0
             menu_fade_in_seconds = 2.4
+            music_start_early_seconds = 0.5
+            music_start_time = max(0.0, menu_fade_in_seconds - music_start_early_seconds)
 
             while running:
                 now = time.perf_counter()
@@ -84,6 +96,11 @@ class MainMenuFlow:
                 menu_interface.render(self.renderer)
 
                 fade_t = min(1.0, menu_intro_elapsed / max(0.001, menu_fade_in_seconds))
+                if menu_intro_elapsed >= music_start_time and not music_started:
+                    if sdlmixer.Mix_PlayMusic(menu_music, -1) != 0:
+                        raise RuntimeError("Failed to start looping menu music.")
+                    music_started = True
+
                 fade_alpha = int((1.0 - fade_t) * 255)
                 if fade_alpha > 0:
                     sdl2.SDL_SetRenderDrawBlendMode(self.renderer, sdl2.SDL_BLENDMODE_BLEND)
@@ -94,4 +111,7 @@ class MainMenuFlow:
                 sdl2.SDL_RenderPresent(self.renderer)
                 sdl2.SDL_Delay(16)
         finally:
+            sdlmixer.Mix_HaltMusic()
+            if menu_music:
+                sdlmixer.Mix_FreeMusic(menu_music)
             asset_loader.destroy_all()

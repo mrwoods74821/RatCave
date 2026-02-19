@@ -9,15 +9,18 @@ class InterfaceAssetPaths:
     warning: Path
     menu_background: Path
     menu_dust: Path
+    menu_music: Path
 
 
 def get_interface_asset_paths(project_root: Path) -> InterfaceAssetPaths:
     interfaces_root = project_root / "assets" / "Interfaces"
     loading_root = interfaces_root / "Loading"
     menus_root = interfaces_root / "Menus"
+    sounds_root = project_root / "assets" / "Sounds" / "OST"
 
     return InterfaceAssetPaths(
         warning=loading_root / "warning.png",
-        menu_background=menus_root / "Menu.png",
+        menu_background=menus_root / "Menu_Blank.png",
         menu_dust=menus_root / "dust.png",
+        menu_music=sounds_root / "Gateway.mp3",
     )

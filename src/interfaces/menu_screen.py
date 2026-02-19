@@ -1,27 +1,11 @@
 from __future__ import annotations
 
+import ctypes
 import random
-from dataclasses import dataclass
 
 import sdl2
 
 from src.interfaces.asset_loader import TextureAsset
-
-
-@dataclass
-class DustParticle:
-    x: float
-    y: float
-    speed_x: float
-    speed_y: float
-    base_alpha: int
-    scale: float
-    age: float
-    lifetime: float
-    fade_in: float
-    fade_out: float
-    respawn_delay: float
-    active: bool
 
 
 class MainMenuInterface:
@@ -45,45 +29,18 @@ class MainMenuInterface:
         self._flicker_time_left = 0.0
         self._flicker_alpha = 0
 
+        self._parallax_target_nx = 0.0
+        self._parallax_target_ny = 0.0
+        self._parallax_current_nx = 0.0
+        self._parallax_current_ny = 0.0
+        self._parallax_strength = 0.22
+        self._parallax_smooth_speed = 4.0
+
         self._elapsed = 0.0
 
     def _ease_out_cubic(self, t: float) -> float:
         t = max(0.0, min(1.0, t))
         return 1.0 - ((1.0 - t) ** 3)
-
-    def _reset_dust_particle(self, p: DustParticle, initial: bool = False) -> None:
-        p.x = self._rng.uniform(-40.0, self.width + 40.0)
-        p.y = self._rng.uniform(-40.0, self.height + 40.0)
-        p.speed_x = self._rng.uniform(-4.0, 5.0)
-        p.speed_y = self._rng.uniform(0.4, 4.2)
-        p.base_alpha = self._rng.randint(10, 32)
-        p.scale = self._rng.uniform(0.02, 0.08)
-        p.lifetime = self._rng.uniform(5.0, 17.0)
-        p.fade_in = self._rng.uniform(0.08, 0.24)
-        p.fade_out = self._rng.uniform(0.15, 0.35)
-        p.age = self._rng.uniform(0.0, p.lifetime) if initial else 0.0
-        p.respawn_delay = 0.0
-        p.active = True
-
-    def _init_dust(self, count: int) -> None:
-        self._dust_particles = []
-        for _ in range(count):
-            p = DustParticle(
-                x=0.0,
-                y=0.0,
-                speed_x=0.0,
-                speed_y=0.0,
-                base_alpha=0,
-                scale=0.0,
-                age=0.0,
-                lifetime=1.0,
-                fade_in=0.1,
-                fade_out=0.2,
-                respawn_delay=0.0,
-                active=True,
-            )
-            self._reset_dust_particle(p, initial=True)
-            self._dust_particles.append(p)
 
     def _queue_flicker_pattern(self) -> None:
         self._flicker_queue.clear()
@@ -137,75 +94,27 @@ class MainMenuInterface:
             self._next_flicker_in = 0.0
             self._queue_flicker_pattern()
 
-    def _update_dust(self, dt: float) -> None:
-        for p in self._dust_particles:
-            if not p.active:
-                p.respawn_delay -= dt
-                if p.respawn_delay <= 0.0:
-                    self._reset_dust_particle(p)
-                continue
+    def _update_parallax(self, dt: float) -> None:
+        if self.width <= 0 or self.height <= 0:
+            return
 
-            p.age += dt
-            if p.age >= p.lifetime:
-                p.active = False
-                p.respawn_delay = self._rng.uniform(0.05, 1.4)
-                continue
+        mouse_x = ctypes.c_int(0)
+        mouse_y = ctypes.c_int(0)
+        sdl2.SDL_GetMouseState(ctypes.byref(mouse_x), ctypes.byref(mouse_y))
 
-            p.x += (p.speed_x + self._rng.uniform(-1.2, 1.2)) * dt
-            p.y += (p.speed_y + self._rng.uniform(-0.5, 0.8)) * dt
+        target_nx = ((mouse_x.value / self.width) * 2.0) - 1.0
+        target_ny = ((mouse_y.value / self.height) * 2.0) - 1.0
+        self._parallax_target_nx = max(-1.0, min(1.0, target_nx))
+        self._parallax_target_ny = max(-1.0, min(1.0, target_ny))
 
-            if p.x < -90 or p.x > self.width + 90 or p.y < -90 or p.y > self.height + 90:
-                p.active = False
-                p.respawn_delay = self._rng.uniform(0.02, 0.8)
+        smooth_t = min(1.0, dt * self._parallax_smooth_speed)
+        self._parallax_current_nx += (self._parallax_target_nx - self._parallax_current_nx) * smooth_t
+        self._parallax_current_ny += (self._parallax_target_ny - self._parallax_current_ny) * smooth_t
 
     def update(self, dt: float) -> None:
         self._elapsed += dt
         self._update_flicker(dt)
-
-    def _render_dust(self, renderer: int) -> None:
-        sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
-
-        for p in self._dust_particles:
-            if not p.active or p.lifetime <= 0.0:
-                continue
-
-            life_t = max(0.0, min(1.0, p.age / p.lifetime))
-            if life_t < p.fade_in:
-                alpha_factor = life_t / max(0.001, p.fade_in)
-            elif life_t > 1.0 - p.fade_out:
-                alpha_factor = (1.0 - life_t) / max(0.001, p.fade_out)
-            else:
-                alpha_factor = 1.0
-
-            alpha = int(max(0, min(255, p.base_alpha * alpha_factor)))
-            if alpha <= 0:
-                continue
-
-            base_x = int(p.x)
-            base_y = int(p.y)
-            draw_w = max(1, int(self.dust_asset.width * p.scale))
-            draw_h = max(1, int(self.dust_asset.height * p.scale))
-
-            # Soft halo pass to fake blur (dust-only blur)
-            blur_w = max(draw_w + 2, int(draw_w * 2.4))
-            blur_h = max(draw_h + 2, int(draw_h * 2.4))
-            blur_rect = sdl2.SDL_Rect(
-                base_x - ((blur_w - draw_w) // 2),
-                base_y - ((blur_h - draw_h) // 2),
-                blur_w,
-                blur_h,
-            )
-            blur_alpha = int(max(1, min(255, alpha * 0.35)))
-            sdl2.SDL_SetTextureAlphaMod(self.dust_asset.texture, blur_alpha)
-            sdl2.SDL_RenderCopy(renderer, self.dust_asset.texture, None, blur_rect)
-
-            # Core pass, slightly brighter for readability
-            rect = sdl2.SDL_Rect(base_x, base_y, draw_w, draw_h)
-            core_alpha = int(max(1, min(255, alpha * 1.2)))
-            sdl2.SDL_SetTextureAlphaMod(self.dust_asset.texture, core_alpha)
-            sdl2.SDL_RenderCopy(renderer, self.dust_asset.texture, None, rect)
-
-        sdl2.SDL_SetTextureAlphaMod(self.dust_asset.texture, 255)
+        self._update_parallax(dt)
 
     def _render_flicker_overlay(self, renderer: int) -> None:
         if self._flicker_alpha <= 0:
@@ -237,8 +146,16 @@ class MainMenuInterface:
         draw_w = int(self.bg_asset.width * render_scale)
         draw_h = int(self.bg_asset.height * render_scale)
 
-        dest_x = int((self.width - draw_w) / 2)
-        dest_y = int((self.height - draw_h) / 2)
+        max_x = max(0.0, (draw_w - self.width) / 2.0)
+        max_y = max(0.0, (draw_h - self.height) / 2.0)
+
+        parallax_x = -self._parallax_current_nx * max_x * self._parallax_strength
+        parallax_y = -self._parallax_current_ny * max_y * self._parallax_strength
+        parallax_x = max(-max_x, min(max_x, parallax_x))
+        parallax_y = max(-max_y, min(max_y, parallax_y))
+
+        dest_x = int((self.width - draw_w) / 2 + parallax_x)
+        dest_y = int((self.height - draw_h) / 2 + parallax_y)
 
         sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
         sdl2.SDL_RenderClear(renderer)

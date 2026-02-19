@@ -4,6 +4,7 @@ from pathlib import Path
 
 import sdl2
 import sdl2.sdlimage as sdlimage
+import sdl2.sdlmixer as sdlmixer
 
 from src.core.constants import SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_TITLE
 from src.interfaces.menu_flow import MainMenuFlow
@@ -16,11 +17,18 @@ class Game:
         self.title = WINDOW_TITLE.encode("utf-8")
 
     def run(self) -> None:
-        if sdl2.SDL_Init(sdl2.SDL_INIT_VIDEO) != 0:
-            raise RuntimeError("SDL video init failed.")
+        if sdl2.SDL_Init(sdl2.SDL_INIT_VIDEO | sdl2.SDL_INIT_AUDIO) != 0:
+            raise RuntimeError("SDL init failed (video/audio).")
 
         if sdlimage.IMG_Init(sdlimage.IMG_INIT_PNG) == 0:
             raise RuntimeError("SDL_image PNG init failed.")
+
+        mix_flags = sdlmixer.MIX_INIT_MP3
+        if (sdlmixer.Mix_Init(mix_flags) & mix_flags) != mix_flags:
+            raise RuntimeError("SDL_mixer MP3 init failed.")
+
+        if sdlmixer.Mix_OpenAudio(44100, sdlmixer.MIX_DEFAULT_FORMAT, 2, 1024) != 0:
+            raise RuntimeError("SDL_mixer open audio failed.")
 
         window = None
         renderer = None
@@ -53,5 +61,7 @@ class Game:
                 sdl2.SDL_DestroyRenderer(renderer)
             if window:
                 sdl2.SDL_DestroyWindow(window)
+            sdlmixer.Mix_CloseAudio()
+            sdlmixer.Mix_Quit()
             sdlimage.IMG_Quit()
             sdl2.SDL_Quit()
