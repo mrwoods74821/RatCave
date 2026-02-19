@@ -167,7 +167,7 @@ class MainMenuFlow:
                         action = menu_interface.handle_mouse_down(event.button.x, event.button.y) if menu_interface else None
                         if action:
                             action_type = action.get("type")
-                            if menu_click_sfx:
+                            if menu_click_sfx and action_type != "volume_changed":
                                 sdlmixer.Mix_PlayChannel(-1, menu_click_sfx, 0)
                             if action_type in ("open_options", "back_to_main") and options_open_sfx_chunks:
                                 sdlmixer.Mix_PlayChannel(-1, random.choice(options_open_sfx_chunks), 0)
