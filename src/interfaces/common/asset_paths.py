@@ -8,6 +8,9 @@ from pathlib import Path
 class InterfaceAssetPaths:
     warning: Path
     menu_background: Path
+    continue_background: Path
+    button_intro: Path
+    night_buttons: tuple[Path, ...]
     menu_music: Path
     menu_click_sfx: Path
     options_open_sfx: tuple[Path, Path]
@@ -26,6 +29,9 @@ def get_interface_asset_paths(project_root: Path) -> InterfaceAssetPaths:
     return InterfaceAssetPaths(
         warning=loading_root / "warning.png",
         menu_background=menus_root / "Menu_Blank.png",
+        continue_background=menus_root / "Night_Continue.png",
+        button_intro=menus_root / "button_intro.png",
+        night_buttons=tuple(menus_root / f"button_night{i}.png" for i in range(1, 7)),
         menu_music=sounds_root / "Gateway.mp3",
         menu_click_sfx=ui_sounds_root / "mark.wav",
         options_open_sfx=(

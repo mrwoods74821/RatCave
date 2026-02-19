@@ -9,6 +9,7 @@ import sdl2.sdlttf as sdlttf
 
 from src.interfaces.common.asset_loader import TextureAsset
 from src.interfaces.main_menu.options import MainMenuOptionsMenu
+from src.interfaces.main_menu.night_selection import NightSelectionMenu
 
 
 class MainMenuInterface:
@@ -17,12 +18,18 @@ class MainMenuInterface:
         width: int,
         height: int,
         bg_asset: TextureAsset,
+        continue_bg_asset: TextureAsset,
+        button_intro_asset: TextureAsset,
+        night_button_assets: list[TextureAsset],
         options_toggle_frames: list[TextureAsset],
         initial_volume: float = 0.7,
     ) -> None:
         self.width = width
         self.height = height
         self.bg_asset = bg_asset
+        self.continue_bg_asset = continue_bg_asset
+        self.button_intro_asset = button_intro_asset
+        self.night_button_assets = night_button_assets
         self._options_toggle_frames = options_toggle_frames
 
         self.startup_fade_seconds = 2.0
@@ -79,6 +86,15 @@ class MainMenuInterface:
             initial_volume=initial_volume,
         )
 
+        self._night_selection_menu = NightSelectionMenu(
+            width=self.width,
+            height=self.height,
+            button_intro_asset=self.button_intro_asset,
+            night_button_assets=self.night_button_assets,
+        )
+        self._night_selection_menu.update_fonts(self._back_font)
+        self._night_selection_menu.update_colors(self._button_color, self._button_hover_color)
+
         self._rebuild_layouts()
 
     def _get_scaled_font_size(self) -> int:
@@ -123,6 +139,8 @@ class MainMenuInterface:
         self._rebuild_layouts()
         self._options_menu.update_fonts(self._menu_font, self._back_font)
         self._options_menu.set_view_size(self.width, self.height)
+        self._night_selection_menu.set_view_size(self.width, self.height)
+        self._night_selection_menu.update_fonts(self._back_font)
 
     def _rebuild_layouts(self) -> None:
         self._main_button_layout = self._build_main_button_layout()
@@ -245,8 +263,24 @@ class MainMenuInterface:
                 if button_id == "options":
                     self._mode = "options"
                     return {"type": "open_options"}
+                elif button_id == "continue":
+                    self._mode = "night_selection"
+                    self._night_selection_menu.active = True
+                    return {"type": "open_continue"}
                 return {"type": "main_button", "button": button_id}
             return None
+        
+        if self._mode == "night_selection":
+            action = self._night_selection_menu.handle_mouse_down(
+                x=x,
+                y=y,
+                anchor_dx=self._last_text_anchor_dx,
+                anchor_dy=self._last_text_anchor_dy,
+            )
+            if action and action.get("type") == "back_to_main":
+                self._mode = "main"
+                return {"type": "back_to_main"}
+            return action
 
         action = self._options_menu.handle_mouse_down(
             x=x,
@@ -276,6 +310,9 @@ class MainMenuInterface:
                 top = base_y + self._last_text_anchor_dy
                 if x >= left and x < (left + text_w) and y >= top and y < (top + text_h):
                     return True
+            return False
+            
+        if self._mode == "night_selection":
             return False
 
         return self._options_menu.is_point_over_any_button(
@@ -381,7 +418,10 @@ class MainMenuInterface:
         sdl2.SDL_RenderClear(renderer)
 
         dst = sdl2.SDL_Rect(dest_x, dest_y, draw_w, draw_h)
-        sdl2.SDL_RenderCopy(renderer, self.bg_asset.texture, None, dst)
+
+        # Draw appropriate background
+        current_bg = self.continue_bg_asset if self._mode == "night_selection" else self.bg_asset
+        sdl2.SDL_RenderCopy(renderer, current_bg.texture, None, dst)
 
         text_anchor_dx = dest_x - base_dest_x
         text_anchor_dy = dest_y - base_dest_y
@@ -390,6 +430,8 @@ class MainMenuInterface:
 
         if self._mode == "main":
             self._render_main_buttons(renderer, text_anchor_dx, text_anchor_dy)
+        elif self._mode == "night_selection":
+            self._night_selection_menu.render(renderer, text_anchor_dx, text_anchor_dy)
         else:
             self._render_options_menu(renderer, text_anchor_dx, text_anchor_dy)
 

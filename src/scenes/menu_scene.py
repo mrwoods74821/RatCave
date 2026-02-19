@@ -30,6 +30,10 @@ class MenuScene(BaseScene):
         self.fade_in_seconds = 2.4
         self.menu_intro_elapsed = 0.0
         self.music_started = False
+        
+        self.quitting = False
+        self.quit_fade_elapsed = 0.0
+        self.quit_fade_duration = 1.0
 
     def enter(self) -> None:
         # Initial loading sequence (inherited from MainMenuFlow)
@@ -43,6 +47,8 @@ class MenuScene(BaseScene):
         warning_screen.show_and_load(
             load_steps=[
                 ("menu_background", self.paths.menu_background),
+                ("continue_background", self.paths.continue_background),
+                ("button_intro", self.paths.button_intro),
             ],
             warning_seconds=10.0,
             fade_in_seconds=1.1,
@@ -57,10 +63,17 @@ class MenuScene(BaseScene):
                 raise FileNotFoundError(f"Options toggle frame not found: {frame_path}")
             option_toggle_assets.append(self.asset_loader.load_texture(f"options_toggle_{idx}", frame_path))
 
+        night_button_assets = []
+        for i, path in enumerate(self.paths.night_buttons, start=1):
+            night_button_assets.append(self.asset_loader.load_texture(f"button_night{i}", path))
+
         self.menu_interface = MainMenuInterface(
             width=self.manager.game.width,
             height=self.manager.game.height,
             bg_asset=menu_background,
+            continue_bg_asset=self.asset_loader.get("continue_background"),
+            button_intro_asset=self.asset_loader.get("button_intro"),
+            night_button_assets=night_button_assets,
             options_toggle_frames=option_toggle_assets,
             initial_volume=self.manager.game.audio.master_volume,
         )
@@ -74,7 +87,7 @@ class MenuScene(BaseScene):
         self.options_open_sfx_count = len(self.paths.options_open_sfx)
 
     def handle_event(self, event: sdl2.SDL_Event) -> None:
-        if not self.menu_interface:
+        if not self.menu_interface or self.quitting:
             return
 
         if event.type == sdl2.SDL_MOUSEBUTTONDOWN and event.button.button == sdl2.SDL_BUTTON_LEFT:
@@ -85,6 +98,9 @@ class MenuScene(BaseScene):
             self._process_ui_action(action)
         elif event.type == sdl2.SDL_MOUSEBUTTONUP and event.button.button == sdl2.SDL_BUTTON_LEFT:
             self.menu_interface.handle_mouse_up(event.button.x, event.button.y)
+        elif event.type == sdl2.SDL_KEYDOWN:
+            if event.key.keysym.sym == sdl2.SDLK_ESCAPE:
+                self.quitting = True
 
     def _process_ui_action(self, action: Optional[dict]) -> None:
         if not action:
@@ -93,7 +109,6 @@ class MenuScene(BaseScene):
         action_type = action.get("type")
         if action_type:
             if action_type == "toggle_fullscreen":
-                # Play click/mark sound only for fullscreen toggle as requested
                 self.manager.game.audio.play_sfx("click")
                 
                 enabled = bool(action.get("enabled"))
@@ -103,16 +118,22 @@ class MenuScene(BaseScene):
                     self.manager.game.apply_windowed()
                 self.menu_interface.set_view_size(self.manager.game.width, self.manager.game.height)
             
-            elif action_type in ("open_options", "back_to_main") and self.options_open_sfx_count > 0:
+            elif action_type in ("open_options", "back_to_main", "open_continue", "nav_click") and self.options_open_sfx_count > 0:
                 idx = random.randint(0, self.options_open_sfx_count - 1)
                 self.manager.game.audio.play_sfx(f"options_open_{idx}")
 
             elif action_type == "volume_changed":
                 self.manager.game.audio.set_master_volume(float(action.get("volume", 0.7)))
             elif action_type == "quit_game":
-                self.manager.game.stop()
+                self.quitting = True
 
     def update(self, dt: float) -> None:
+        if self.quitting:
+            self.quit_fade_elapsed += dt
+            if self.quit_fade_elapsed >= self.quit_fade_duration:
+                self.manager.game.stop()
+            return
+
         if self.menu_interface:
             self.menu_interface.update(dt)
             
@@ -139,6 +160,16 @@ class MenuScene(BaseScene):
             sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, fade_alpha)
             rect = sdl2.SDL_Rect(0, 0, self.manager.game.width, self.manager.game.height)
             sdl2.SDL_RenderFillRect(self.renderer, rect)
+            
+        # Fade out to black on quit
+        if self.quitting:
+            fade_t = min(1.0, self.quit_fade_elapsed / self.quit_fade_duration)
+            fade_alpha = int(fade_t * 255)
+            if fade_alpha > 0:
+                sdl2.SDL_SetRenderDrawBlendMode(self.renderer, sdl2.SDL_BLENDMODE_BLEND)
+                sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, fade_alpha)
+                rect = sdl2.SDL_Rect(0, 0, self.manager.game.width, self.manager.game.height)
+                sdl2.SDL_RenderFillRect(self.renderer, rect)
 
     def exit(self) -> None:
         self.manager.game.audio.stop_music()
