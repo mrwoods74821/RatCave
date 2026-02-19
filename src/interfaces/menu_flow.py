@@ -23,6 +23,7 @@ class MainMenuFlow:
         paths = get_interface_asset_paths(self.project_root)
         asset_loader = AssetLoader(self.renderer)
         menu_music = None
+        menu_interface = None
 
         try:
             warning_screen = WarningScreenInterface(
@@ -35,6 +36,7 @@ class MainMenuFlow:
             warning_screen.show_and_load(
                 load_steps=[
                     ("menu_background", paths.menu_background),
+                    ("menu_button_hover", paths.menu_button_hover),
                 ],
                 warning_seconds=10.0,
                 fade_in_seconds=1.1,
@@ -42,10 +44,12 @@ class MainMenuFlow:
             )
 
             menu_background = asset_loader.get("menu_background")
+            menu_button_hover = asset_loader.get("menu_button_hover")
             menu_interface = MainMenuInterface(
                 width=self.window_w,
                 height=self.window_h,
                 bg_asset=menu_background,
+                button_hover_asset=menu_button_hover,
             )
 
             event = sdl2.SDL_Event()
@@ -114,4 +118,6 @@ class MainMenuFlow:
             sdlmixer.Mix_HaltMusic()
             if menu_music:
                 sdlmixer.Mix_FreeMusic(menu_music)
+            if menu_interface:
+                menu_interface.shutdown()
             asset_loader.destroy_all()

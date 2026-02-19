@@ -8,7 +8,7 @@ from pathlib import Path
 class InterfaceAssetPaths:
     warning: Path
     menu_background: Path
-    menu_dust: Path
+    menu_button_hover: Path
     menu_music: Path
 
 
@@ -20,7 +20,7 @@ def get_interface_asset_paths(project_root: Path) -> InterfaceAssetPaths:
 
     return InterfaceAssetPaths(
         warning=loading_root / "warning.png",
-        menu_background=menus_root / "Menu_Blank.png",
-        menu_dust=menus_root / "dust.png",
+        menu_background=menus_root / "Menu.png",
+        menu_button_hover=menus_root / "button_hover.png",
         menu_music=sounds_root / "Gateway.mp3",
     )

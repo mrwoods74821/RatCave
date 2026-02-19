@@ -14,10 +14,12 @@ class MainMenuInterface:
         width: int,
         height: int,
         bg_asset: TextureAsset,
+        button_hover_asset: TextureAsset,
     ) -> None:
         self.width = width
         self.height = height
         self.bg_asset = bg_asset
+        self.button_hover_asset = button_hover_asset
 
         self.startup_fade_seconds = 2.0
         self.startup_zoom_seconds = 2.0
@@ -37,6 +39,33 @@ class MainMenuInterface:
         self._parallax_smooth_speed = 4.0
 
         self._elapsed = 0.0
+
+        self._button_labels = [
+            "New Game",
+            "Continue",
+            "Options",
+            "Extras",
+            "Custom night",
+        ]
+        self._button_layout = self._build_button_layout()
+        self._hover_alpha = 120
+
+    def _build_button_layout(self) -> list[sdl2.SDL_Rect]:
+        layout: list[sdl2.SDL_Rect] = []
+        start_y = int(self.height * 0.46)
+        spacing = int(self.height * 0.048)
+
+        regular_button_width = int(self.width * 0.18)
+        fifth_button_width = int(self.width * 0.23)
+        button_height = max(12, int(self.height * 0.02))
+
+        for idx, _label in enumerate(self._button_labels):
+            button_y = start_y + (idx * spacing)
+            button_width = fifth_button_width if idx == 4 else regular_button_width
+            button_x = int((self.width - button_width) / 2)
+            layout.append(sdl2.SDL_Rect(button_x, button_y, button_width, button_height))
+
+        return layout
 
     def _ease_out_cubic(self, t: float) -> float:
         t = max(0.0, min(1.0, t))
@@ -116,6 +145,32 @@ class MainMenuInterface:
         self._update_flicker(dt)
         self._update_parallax(dt)
 
+    def _render_menu_buttons(self, renderer: int, anchor_dx: int, anchor_dy: int) -> None:
+        mouse_x = ctypes.c_int(0)
+        mouse_y = ctypes.c_int(0)
+        sdl2.SDL_GetMouseState(ctypes.byref(mouse_x), ctypes.byref(mouse_y))
+
+        sdl2.SDL_SetTextureAlphaMod(self.button_hover_asset.texture, self._hover_alpha)
+
+        for base_rect in self._button_layout:
+            dst = sdl2.SDL_Rect(
+                base_rect.x + anchor_dx,
+                base_rect.y + anchor_dy,
+                base_rect.w,
+                base_rect.h,
+            )
+
+            is_hovered = (
+                mouse_x.value >= dst.x
+                and mouse_x.value < (dst.x + dst.w)
+                and mouse_y.value >= dst.y
+                and mouse_y.value < (dst.y + dst.h)
+            )
+            if not is_hovered:
+                continue
+
+            sdl2.SDL_RenderCopy(renderer, self.button_hover_asset.texture, None, dst)
+
     def _render_flicker_overlay(self, renderer: int) -> None:
         if self._flicker_alpha <= 0:
             return
@@ -163,5 +218,9 @@ class MainMenuInterface:
         dst = sdl2.SDL_Rect(dest_x, dest_y, draw_w, draw_h)
         sdl2.SDL_RenderCopy(renderer, self.bg_asset.texture, None, dst)
 
+        self._render_menu_buttons(renderer, int(parallax_x), int(parallax_y))
         self._render_flicker_overlay(renderer)
         self._render_startup_fade(renderer)
+
+    def shutdown(self) -> None:
+        return
