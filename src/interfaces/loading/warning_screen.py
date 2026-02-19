@@ -5,7 +5,7 @@ from pathlib import Path
 
 import sdl2
 
-from src.interfaces.asset_loader import AssetLoader
+from src.interfaces.common.asset_loader import AssetLoader
 
 
 class WarningScreenInterface:

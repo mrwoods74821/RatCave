@@ -8,7 +8,7 @@ import sdl2.sdlmixer as sdlmixer
 import sdl2.sdlttf as sdlttf
 
 from src.core.constants import SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_TITLE
-from src.interfaces.menu_flow import MainMenuFlow
+from src.interfaces.main_menu.flow import MainMenuFlow
 
 
 class Game:
@@ -37,6 +37,10 @@ class Game:
         window = None
         renderer = None
         try:
+            # Initial state: Windowed 1280x720 centered
+            self.width = SCREEN_WIDTH
+            self.height = SCREEN_HEIGHT
+
             window = sdl2.SDL_CreateWindow(
                 self.title,
                 sdl2.SDL_WINDOWPOS_CENTERED,
@@ -48,6 +52,9 @@ class Game:
             if not window:
                 raise RuntimeError("Failed to create SDL window.")
 
+            # Ensure bordered for windowed mode
+            sdl2.SDL_SetWindowBordered(window, sdl2.SDL_TRUE)
+
             renderer = sdl2.SDL_CreateRenderer(window, -1, sdl2.SDL_RENDERER_ACCELERATED)
             if not renderer:
                 raise RuntimeError("Failed to create SDL renderer.")
@@ -55,6 +62,7 @@ class Game:
             project_root = Path(__file__).resolve().parents[2]
             menu_flow = MainMenuFlow(
                 renderer=renderer,
+                window=window,
                 window_w=self.width,
                 window_h=self.height,
                 project_root=project_root,
