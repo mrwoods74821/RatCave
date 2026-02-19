@@ -4,10 +4,16 @@ from typing import Dict, Optional
 
 
 class BaseScene:
+    def __init__(self, manager: SceneManager) -> None:
+        self.manager = manager
+
     def enter(self) -> None:
         pass
 
     def exit(self) -> None:
+        pass
+
+    def handle_event(self, event: any) -> None:
         pass
 
     def update(self, dt: float) -> None:
@@ -40,6 +46,10 @@ class SceneManager:
         self._current = self._scenes[name]
         self._current_name = name
         self._current.enter()
+
+    def handle_event(self, event: any) -> None:
+        if self._current is not None:
+            self._current.handle_event(event)
 
     def update(self, dt: float) -> None:
         if self._current is not None:

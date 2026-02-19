@@ -1,5 +1,6 @@
 ﻿from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import sdl2
@@ -8,7 +9,9 @@ import sdl2.sdlmixer as sdlmixer
 import sdl2.sdlttf as sdlttf
 
 from src.core.constants import SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_TITLE
-from src.interfaces.main_menu.flow import MainMenuFlow
+from src.core.scene_manager import SceneManager
+from src.scenes.menu_scene import MenuScene
+from src.systems.audio_manager import AudioManager
 
 
 class Game:
@@ -16,8 +19,17 @@ class Game:
         self.width = SCREEN_WIDTH
         self.height = SCREEN_HEIGHT
         self.title = WINDOW_TITLE.encode("utf-8")
+        self.running = False
+        self.window = None
+        self.renderer = None
+        
+        self.scene_manager = SceneManager()
+        self.scene_manager.game = self  # Give manager a reference to game
+        self.audio = AudioManager()
+        
+        self.project_root = Path(__file__).resolve().parents[2]
 
-    def run(self) -> None:
+    def _init_sdl(self) -> None:
         if sdl2.SDL_Init(sdl2.SDL_INIT_VIDEO | sdl2.SDL_INIT_AUDIO) != 0:
             raise RuntimeError("SDL init failed (video/audio).")
 
@@ -34,45 +46,86 @@ class Game:
         if sdlttf.TTF_Init() != 0:
             raise RuntimeError("SDL_ttf init failed.")
 
-        window = None
-        renderer = None
+    def _create_window(self) -> None:
+        self.window = sdl2.SDL_CreateWindow(
+            self.title,
+            sdl2.SDL_WINDOWPOS_CENTERED,
+            sdl2.SDL_WINDOWPOS_CENTERED,
+            self.width,
+            self.height,
+            sdl2.SDL_WINDOW_SHOWN,
+        )
+        if not self.window:
+            raise RuntimeError("Failed to create SDL window.")
+
+        sdl2.SDL_SetWindowBordered(self.window, sdl2.SDL_TRUE)
+
+        self.renderer = sdl2.SDL_CreateRenderer(self.window, -1, sdl2.SDL_RENDERER_ACCELERATED)
+        if not self.renderer:
+            raise RuntimeError("Failed to create SDL renderer.")
+
+    def apply_fullscreen(self) -> None:
+        if sdl2.SDL_SetWindowFullscreen(self.window, sdl2.SDL_WINDOW_FULLSCREEN_DESKTOP) == 0:
+            import ctypes
+            w = ctypes.c_int(0)
+            h = ctypes.c_int(0)
+            sdl2.SDL_GetWindowSize(self.window, ctypes.byref(w), ctypes.byref(h))
+            self.width = max(1, w.value)
+            self.height = max(1, h.value)
+
+    def apply_windowed(self) -> None:
+        sdl2.SDL_SetWindowFullscreen(self.window, 0)
+        sdl2.SDL_SetWindowBordered(self.window, sdl2.SDL_TRUE)
+        sdl2.SDL_SetWindowSize(self.window, SCREEN_WIDTH, SCREEN_HEIGHT)
+        sdl2.SDL_SetWindowPosition(self.window, sdl2.SDL_WINDOWPOS_CENTERED, sdl2.SDL_WINDOWPOS_CENTERED)
+        self.width = SCREEN_WIDTH
+        self.height = SCREEN_HEIGHT
+
+    def stop(self) -> None:
+        self.running = False
+
+    def run(self) -> None:
+        self._init_sdl()
+        self._create_window()
+
         try:
-            # Initial state: Windowed 1280x720 centered
-            self.width = SCREEN_WIDTH
-            self.height = SCREEN_HEIGHT
+            # Register and set initial scene
+            self.scene_manager.register("menu", MenuScene(
+                self.scene_manager, self.renderer, self.window, self.project_root
+            ))
+            self.scene_manager.change("menu")
 
-            window = sdl2.SDL_CreateWindow(
-                self.title,
-                sdl2.SDL_WINDOWPOS_CENTERED,
-                sdl2.SDL_WINDOWPOS_CENTERED,
-                self.width,
-                self.height,
-                sdl2.SDL_WINDOW_SHOWN,
-            )
-            if not window:
-                raise RuntimeError("Failed to create SDL window.")
+            self.running = True
+            last_time = time.perf_counter()
+            event = sdl2.SDL_Event()
 
-            # Ensure bordered for windowed mode
-            sdl2.SDL_SetWindowBordered(window, sdl2.SDL_TRUE)
+            while self.running:
+                now = time.perf_counter()
+                dt = min(now - last_time, 0.05)
+                last_time = now
 
-            renderer = sdl2.SDL_CreateRenderer(window, -1, sdl2.SDL_RENDERER_ACCELERATED)
-            if not renderer:
-                raise RuntimeError("Failed to create SDL renderer.")
+                while sdl2.SDL_PollEvent(event):
+                    if event.type == sdl2.SDL_QUIT:
+                        self.running = False
+                    else:
+                        self.scene_manager.handle_event(event)
 
-            project_root = Path(__file__).resolve().parents[2]
-            menu_flow = MainMenuFlow(
-                renderer=renderer,
-                window=window,
-                window_w=self.width,
-                window_h=self.height,
-                project_root=project_root,
-            )
-            menu_flow.run()
+                self.scene_manager.update(dt)
+
+                sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 255)
+                sdl2.SDL_RenderClear(self.renderer)
+                
+                self.scene_manager.render()
+                
+                sdl2.SDL_RenderPresent(self.renderer)
+                sdl2.SDL_Delay(16)
+
         finally:
-            if renderer:
-                sdl2.SDL_DestroyRenderer(renderer)
-            if window:
-                sdl2.SDL_DestroyWindow(window)
+            self.audio.cleanup()
+            if self.renderer:
+                sdl2.SDL_DestroyRenderer(self.renderer)
+            if self.window:
+                sdl2.SDL_DestroyWindow(self.window)
             sdlmixer.Mix_CloseAudio()
             sdlmixer.Mix_Quit()
             sdlttf.TTF_Quit()
