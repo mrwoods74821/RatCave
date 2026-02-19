@@ -92,20 +92,21 @@ class MenuScene(BaseScene):
             
         action_type = action.get("type")
         if action_type:
-            if action_type != "volume_changed":
-                self.manager.game.audio.play_sfx("click")
-            
-            if action_type in ("open_options", "back_to_main") and self.options_open_sfx_count > 0:
-                idx = random.randint(0, self.options_open_sfx_count - 1)
-                self.manager.game.audio.play_sfx(f"options_open_{idx}")
-
             if action_type == "toggle_fullscreen":
+                # Play click/mark sound only for fullscreen toggle as requested
+                self.manager.game.audio.play_sfx("click")
+                
                 enabled = bool(action.get("enabled"))
                 if enabled:
                     self.manager.game.apply_fullscreen()
                 else:
                     self.manager.game.apply_windowed()
                 self.menu_interface.set_view_size(self.manager.game.width, self.manager.game.height)
+            
+            elif action_type in ("open_options", "back_to_main") and self.options_open_sfx_count > 0:
+                idx = random.randint(0, self.options_open_sfx_count - 1)
+                self.manager.game.audio.play_sfx(f"options_open_{idx}")
+
             elif action_type == "volume_changed":
                 self.manager.game.audio.set_master_volume(float(action.get("volume", 0.7)))
             elif action_type == "quit_game":
