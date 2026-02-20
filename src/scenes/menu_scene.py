@@ -36,7 +36,11 @@ class MenuScene(BaseScene):
         self.quit_fade_duration = 1.0
 
     def enter(self) -> None:
-        # Initial loading sequence (inherited from MainMenuFlow)
+        self._load_assets()
+        self._initialize_ui()
+        self._load_audio()
+
+    def _load_assets(self) -> None:
         warning_screen = WarningScreenInterface(
             renderer=self.renderer,
             window_w=self.manager.game.width,
@@ -55,34 +59,27 @@ class MenuScene(BaseScene):
             fade_out_seconds=1.1,
         )
 
-        menu_background = self.asset_loader.get("menu_background")
+        self.option_toggle_assets = self.asset_loader.load_textures("options_toggle", self.paths.options_toggle_frames)
+        self.night_button_assets = self.asset_loader.load_textures("button_night", self.paths.night_buttons)
 
-        option_toggle_assets = []
-        for idx, frame_path in enumerate(self.paths.options_toggle_frames, start=1):
-            if not frame_path.exists():
-                raise FileNotFoundError(f"Options toggle frame not found: {frame_path}")
-            option_toggle_assets.append(self.asset_loader.load_texture(f"options_toggle_{idx}", frame_path))
-
-        night_button_assets = []
-        for i, path in enumerate(self.paths.night_buttons, start=1):
-            night_button_assets.append(self.asset_loader.load_texture(f"button_night{i}", path))
-
+    def _initialize_ui(self) -> None:
         self.menu_interface = MainMenuInterface(
             width=self.manager.game.width,
             height=self.manager.game.height,
-            bg_asset=menu_background,
+            bg_asset=self.asset_loader.get("menu_background"),
             continue_bg_asset=self.asset_loader.get("continue_background"),
             button_intro_asset=self.asset_loader.get("button_intro"),
-            night_button_assets=night_button_assets,
-            options_toggle_frames=option_toggle_assets,
+            night_button_assets=self.night_button_assets,
+            options_toggle_frames=self.option_toggle_assets,
             initial_volume=self.manager.game.audio.master_volume,
         )
-        
-        # Load audio
-        self.manager.game.audio.load_music(self.paths.menu_music)
-        self.manager.game.audio.load_sfx("click", self.paths.menu_click_sfx)
+
+    def _load_audio(self) -> None:
+        audio = self.manager.game.audio
+        audio.load_music(self.paths.menu_music)
+        audio.load_sfx("click", self.paths.menu_click_sfx)
         for i, open_sfx_path in enumerate(self.paths.options_open_sfx):
-            self.manager.game.audio.load_sfx(f"options_open_{i}", open_sfx_path)
+            audio.load_sfx(f"options_open_{i}", open_sfx_path)
             
         self.options_open_sfx_count = len(self.paths.options_open_sfx)
 
@@ -91,41 +88,63 @@ class MenuScene(BaseScene):
             return
 
         if event.type == sdl2.SDL_MOUSEBUTTONDOWN and event.button.button == sdl2.SDL_BUTTON_LEFT:
-            action = self.menu_interface.handle_mouse_down(event.button.x, event.button.y)
-            self._process_ui_action(action)
+            self._handle_mouse_click(event.button.x, event.button.y)
         elif event.type == sdl2.SDL_MOUSEMOTION:
-            action = self.menu_interface.handle_mouse_motion(event.motion.x, event.motion.y)
-            self._process_ui_action(action)
+            self._handle_mouse_motion(event.motion.x, event.motion.y)
         elif event.type == sdl2.SDL_MOUSEBUTTONUP and event.button.button == sdl2.SDL_BUTTON_LEFT:
             self.menu_interface.handle_mouse_up(event.button.x, event.button.y)
         elif event.type == sdl2.SDL_KEYDOWN:
             if event.key.keysym.sym == sdl2.SDLK_ESCAPE:
                 self.quitting = True
 
-    def _process_ui_action(self, action: Optional[dict]) -> None:
-        if not action:
-            return
-            
-        action_type = action.get("type")
-        if action_type:
-            if action_type == "toggle_fullscreen":
-                self.manager.game.audio.play_sfx("click")
-                
-                enabled = bool(action.get("enabled"))
-                if enabled:
-                    self.manager.game.apply_fullscreen()
-                else:
-                    self.manager.game.apply_windowed()
-                self.menu_interface.set_view_size(self.manager.game.width, self.manager.game.height)
-            
-            elif action_type in ("open_options", "back_to_main", "open_continue", "nav_click") and self.options_open_sfx_count > 0:
-                idx = random.randint(0, self.options_open_sfx_count - 1)
-                self.manager.game.audio.play_sfx(f"options_open_{idx}")
+    def _handle_mouse_click(self, x: int, y: int) -> None:
+        action = self.menu_interface.handle_mouse_down(x, y)
+        if action:
+            self._dispatch_ui_action(action)
 
-            elif action_type == "volume_changed":
-                self.manager.game.audio.set_master_volume(float(action.get("volume", 0.7)))
-            elif action_type == "quit_game":
-                self.quitting = True
+    def _handle_mouse_motion(self, x: int, y: int) -> None:
+        action = self.menu_interface.handle_mouse_motion(x, y)
+        if action:
+            self._dispatch_ui_action(action)
+
+    def _dispatch_ui_action(self, action: dict) -> None:
+        action_type = action.get("type")
+        if not action_type:
+            return
+
+        handlers = {
+            "toggle_fullscreen": self._on_toggle_fullscreen,
+            "open_options": self._on_ui_nav,
+            "back_to_main": self._on_ui_nav,
+            "open_continue": self._on_ui_nav,
+            "nav_click": self._on_ui_nav,
+            "volume_changed": self._on_volume_changed,
+            "quit_game": self._on_quit,
+        }
+
+        handler = handlers.get(action_type)
+        if handler:
+            handler(action)
+
+    def _on_toggle_fullscreen(self, action: dict) -> None:
+        self.manager.game.audio.play_sfx("click")
+        enabled = bool(action.get("enabled"))
+        if enabled:
+            self.manager.game.apply_fullscreen()
+        else:
+            self.manager.game.apply_windowed()
+        self.menu_interface.set_view_size(self.manager.game.width, self.manager.game.height)
+
+    def _on_ui_nav(self, _action: dict) -> None:
+        if self.options_open_sfx_count > 0:
+            idx = random.randint(0, self.options_open_sfx_count - 1)
+            self.manager.game.audio.play_sfx(f"options_open_{idx}")
+
+    def _on_volume_changed(self, action: dict) -> None:
+        self.manager.game.audio.set_master_volume(float(action.get("volume", 0.7)))
+
+    def _on_quit(self, _action: dict) -> None:
+        self.quitting = True
 
     def update(self, dt: float) -> None:
         if self.quitting:
