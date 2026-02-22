@@ -15,7 +15,7 @@ class InterfaceAssetPaths:
     custom_night_music: Path
     menu_click_sfx: Path
     options_open_sfx: tuple[Path, Path]
-    options_toggle_frames: tuple[Path, ...]
+    options_slider: Path
     custom_night_video: Path
     custom_night_images: tuple[Path, ...]
 
@@ -43,7 +43,7 @@ def get_interface_asset_paths(project_root: Path) -> InterfaceAssetPaths:
             ui_sounds_root / "pageturn1.wav",
             ui_sounds_root / "pageturn2.wav",
         ),
-        options_toggle_frames=tuple(options_root / f"opt_button{i}.png" for i in range(1, 19)),
+        options_slider=options_root / "Slider.png",
         custom_night_video=custom_night_root / "CustomNight.mp4",
         custom_night_images=(
             custom_night_root / "Carry" / "carry 1.png",

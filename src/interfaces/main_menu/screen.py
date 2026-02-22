@@ -27,7 +27,7 @@ class MainMenuInterface(BaseInterface):
         continue_bg_asset: TextureAsset,
         button_intro_asset: TextureAsset,
         night_button_assets: list[TextureAsset],
-        options_toggle_frames: list[TextureAsset],
+        options_slider_asset: TextureAsset,
         custom_night_assets: list[list[TextureAsset]],
         custom_night_video: Path,
         initial_volume: float = 0.7,
@@ -39,7 +39,7 @@ class MainMenuInterface(BaseInterface):
         self.continue_bg_asset = continue_bg_asset
         self.button_intro_asset = button_intro_asset
         self.night_button_assets = night_button_assets
-        self._options_toggle_frames = options_toggle_frames
+        self._options_slider_asset = options_slider_asset
 
         self.startup_fade_seconds = 2.0
         self.startup_zoom_seconds = 2.0
@@ -66,14 +66,15 @@ class MainMenuInterface(BaseInterface):
             ("extras", "Extras"),
             ("custom_night", "Custom night"),
         ]
-        self._button_color = sdl2.SDL_Color(108, 96, 80, 255)
-        self._button_hover_color = sdl2.SDL_Color(141, 129, 109, 255)
-        self._slider_track_color = sdl2.SDL_Color(86, 76, 62, 255)
-        self._slider_fill_color = sdl2.SDL_Color(141, 129, 109, 255)
+        self._button_color = sdl2.SDL_Color(0, 0, 0, 255)
+        self._button_hover_color = sdl2.SDL_Color(255, 255, 255, 255)
+        self._slider_track_color = sdl2.SDL_Color(0, 0, 0, 255)
+        self._slider_fill_color = sdl2.SDL_Color(0, 0, 0, 255)
         self._slider_knob_color = sdl2.SDL_Color(140, 126, 106, 255)
 
         self._menu_font = self._open_menu_font(self._get_scaled_font_size())
         self._back_font = self._open_menu_font(self._get_scaled_back_font_size())
+        self._custom_night_back_font = self._open_menu_font(self._get_scaled_custom_night_back_font_size())
 
         self._main_button_layout: list[tuple[str, bytes, int, int, int, int]] = []
         self._last_text_anchor_dx = 0
@@ -84,12 +85,12 @@ class MainMenuInterface(BaseInterface):
             height=self.height,
             menu_font=self._menu_font,
             back_font=self._back_font,
-            options_toggle_frames=self._options_toggle_frames,
             button_color=self._button_color,
             button_hover_color=self._button_hover_color,
             slider_track_color=self._slider_track_color,
             slider_fill_color=self._slider_fill_color,
             slider_knob_color=self._slider_knob_color,
+            slider_knob_asset=self._options_slider_asset,
             initial_volume=initial_volume,
         )
 
@@ -117,33 +118,30 @@ class MainMenuInterface(BaseInterface):
             height=self.height,
             video_path=custom_night_video,
             assets=custom_assets,
-            back_font=self._back_font,
+            back_font=self._custom_night_back_font,
         )
 
         self._rebuild_layouts()
 
     def _get_scaled_font_size(self) -> int:
-        return get_scaled_font_size(self.height, base_size=34, min_size=12)
+        return get_scaled_font_size(self.height, base_size=30, min_size=12)
 
     def _get_scaled_back_font_size(self) -> int:
+        return get_scaled_font_size(self.height, base_size=22, min_size=9)
+
+    def _get_scaled_custom_night_back_font_size(self) -> int:
         return get_scaled_font_size(self.height, base_size=26, min_size=10)
 
     def _open_menu_font(self, font_size: int) -> int:
-        candidate_paths = [
-            Path("C:/Windows/Fonts/cour.ttf"),
-            Path("C:/Windows/Fonts/courbd.ttf"),
-            Path("C:/Windows/Fonts/couri.ttf"),
-            Path("C:/Windows/Fonts/courbi.ttf"),
-        ]
+        font_path = Path("assets/Fonts/Broadway Regular.ttf")
+        if not font_path.exists():
+            raise RuntimeError(f"Menu font not found: {font_path}")
 
-        for candidate in candidate_paths:
-            if not candidate.exists():
-                continue
-            font = sdlttf.TTF_OpenFont(str(candidate).encode("utf-8"), font_size)
-            if font:
-                return font
+        font = sdlttf.TTF_OpenFont(str(font_path).encode("utf-8"), font_size)
+        if not font:
+            raise RuntimeError("Failed to load Broadway Regular font.")
 
-        raise RuntimeError("Failed to load Courier font from system fonts.")
+        return font
 
     def set_view_size(self, width: int, height: int) -> None:
         self.width = max(1, width)
@@ -153,9 +151,12 @@ class MainMenuInterface(BaseInterface):
             sdlttf.TTF_CloseFont(self._menu_font)
         if hasattr(self, "_back_font") and self._back_font:
             sdlttf.TTF_CloseFont(self._back_font)
+        if hasattr(self, "_custom_night_back_font") and self._custom_night_back_font:
+            sdlttf.TTF_CloseFont(self._custom_night_back_font)
 
         self._menu_font = self._open_menu_font(self._get_scaled_font_size())
         self._back_font = self._open_menu_font(self._get_scaled_back_font_size())
+        self._custom_night_back_font = self._open_menu_font(self._get_scaled_custom_night_back_font_size())
 
         self._rebuild_layouts()
         self._options_menu.update_fonts(self._menu_font, self._back_font)
@@ -163,7 +164,7 @@ class MainMenuInterface(BaseInterface):
         self._night_selection_menu.set_view_size(self.width, self.height)
         self._night_selection_menu.update_fonts(self._back_font)
         self._custom_night_menu.set_view_size(self.width, self.height)
-        self._custom_night_menu.update_font(self._back_font)
+        self._custom_night_menu.update_font(self._custom_night_back_font)
 
     def _rebuild_layouts(self) -> None:
         self._main_button_layout = build_main_button_layout(
@@ -324,6 +325,19 @@ class MainMenuInterface(BaseInterface):
         for _button_id, label_bytes, base_x, base_y, text_w, text_h in self._main_button_layout:
             dst = sdl2.SDL_Rect(base_x + anchor_dx, base_y + anchor_dy, text_w, text_h)
             is_hovered = self._point_in_rect(mouse_x.value, mouse_y.value, dst)
+
+            if is_hovered:
+                pad = max(4, int(self.height * 0.006))
+                bg_rect = sdl2.SDL_Rect(
+                    dst.x - pad,
+                    dst.y - pad,
+                    dst.w + (pad * 2),
+                    dst.h + (pad * 2),
+                )
+                sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
+                sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+                sdl2.SDL_RenderFillRect(renderer, bg_rect)
+
             render_color = self._button_hover_color if is_hovered else self._button_color
             render_text(renderer, self._menu_font, label_bytes, render_color, dst.x, dst.y)
 
@@ -426,4 +440,7 @@ class MainMenuInterface(BaseInterface):
         if hasattr(self, "_back_font") and self._back_font:
             sdlttf.TTF_CloseFont(self._back_font)
             self._back_font = None
+        if hasattr(self, "_custom_night_back_font") and self._custom_night_back_font:
+            sdlttf.TTF_CloseFont(self._custom_night_back_font)
+            self._custom_night_back_font = None
         self._custom_night_menu.shutdown()

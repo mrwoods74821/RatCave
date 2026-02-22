@@ -44,12 +44,16 @@ class CustomNightMenu(BaseInterface):
         self._exit_fade_active = False
         self._exit_fade_done = False
 
-        self._label_font_path = Path("assets/Fonts/Fontspring-DEMO-avionic-regular.otf")
+        self._label_font_path = Path("assets/Fonts/Mobicrg.otf")
         self._label_font_size = self._get_label_font_size()
         self._label_font = self._open_label_font(self._label_font_size)
         self._label_color = sdl2.SDL_Color(235, 235, 235, 255)
 
         self._levels = [0, 0, 0, 0, 0]
+        self._frame_indices = [0 for _ in self._levels]
+        self._frame_prev_indices = [0 for _ in self._levels]
+        self._frame_fade_t = [1.0 for _ in self._levels]
+        self._frame_fade_seconds = 0.2
 
         self._back_label: tuple[bytes, int, int, int, int] | None = None
         self._back_color = sdl2.SDL_Color(220, 220, 220, 255)
@@ -71,6 +75,14 @@ class CustomNightMenu(BaseInterface):
 
     def _get_label_font_size(self) -> int:
         return max(12, int(self.height * 0.035))
+
+    @staticmethod
+    def _frame_index_for_level(level: int) -> int:
+        if level >= 20:
+            return 2
+        if level >= 10:
+            return 1
+        return 0
 
     def _open_label_font(self, font_size: int) -> int:
         font = sdlttf.TTF_OpenFont(str(self._label_font_path).encode("utf-8"), font_size)
@@ -95,6 +107,12 @@ class CustomNightMenu(BaseInterface):
 
         self._back_label = (back_bytes, back_x, back_y, back_w.value, back_h.value)
 
+    def _reset_levels(self) -> None:
+        self._levels = [0 for _ in self._levels]
+        self._frame_indices = [0 for _ in self._levels]
+        self._frame_prev_indices = [0 for _ in self._levels]
+        self._frame_fade_t = [1.0 for _ in self._levels]
+
     def reset_fade(self) -> None:
         self._fade_alpha = 255
         self._exit_fade_active = False
@@ -103,6 +121,7 @@ class CustomNightMenu(BaseInterface):
     def start_exit_fade(self) -> None:
         self._exit_fade_active = True
         self._exit_fade_done = False
+        self._reset_levels()
 
     def exit_fade_complete(self) -> bool:
         return self._exit_fade_active and self._exit_fade_done
@@ -118,6 +137,17 @@ class CustomNightMenu(BaseInterface):
 
         if self._fade_alpha > 0:
             self._fade_alpha = max(0, int(self._fade_alpha - self._fade_speed * dt))
+
+        fade_speed = 1.0 / max(0.001, self._frame_fade_seconds)
+        for idx, level in enumerate(self._levels):
+            desired_index = self._frame_index_for_level(level)
+            if desired_index != self._frame_indices[idx]:
+                self._frame_prev_indices[idx] = self._frame_indices[idx]
+                self._frame_indices[idx] = desired_index
+                self._frame_fade_t[idx] = 0.0
+
+            if self._frame_fade_t[idx] < 1.0:
+                self._frame_fade_t[idx] = min(1.0, self._frame_fade_t[idx] + (dt * fade_speed))
 
     def handle_mouse_down(self, x: int, y: int) -> dict[str, object] | None:
         if self._exit_fade_active:
@@ -147,7 +177,10 @@ class CustomNightMenu(BaseInterface):
 
         for idx, rect in enumerate(rects):
             if x >= rect.x and x < (rect.x + rect.w) and y >= rect.y and y < (rect.y + rect.h):
-                self._levels[idx] = min(20, self._levels[idx] + 1)
+                if self._levels[idx] >= 20:
+                    self._levels[idx] = 0
+                else:
+                    self._levels[idx] += 1
                 return True
         return False
 
@@ -183,16 +216,29 @@ class CustomNightMenu(BaseInterface):
             dst = sdl2.SDL_Rect(start_x, y, w, h)
 
             level = self._levels[idx]
-            frame_index = 0
-            if level >= 20:
-                frame_index = 2
-            elif level >= 10:
-                frame_index = 1
+            base_alpha = 170 if level == 0 else 255
+            current_index = min(self._frame_indices[idx], len(frame_set) - 1)
+            prev_index = min(self._frame_prev_indices[idx], len(frame_set) - 1)
+            blend_t = self._frame_fade_t[idx]
 
-            frame = frame_set[min(frame_index, len(frame_set) - 1)]
-            alpha = 170 if level == 0 else 255
-            sdl2.SDL_SetTextureAlphaMod(frame.texture, alpha)
-            sdl2.SDL_RenderCopy(renderer, frame.texture, None, dst)
+            if blend_t < 1.0 and prev_index != current_index:
+                prev_alpha = int(base_alpha * (1.0 - blend_t))
+                curr_alpha = int(base_alpha * blend_t)
+                if prev_alpha > 0:
+                    prev_frame = frame_set[prev_index]
+                    sdl2.SDL_SetTextureAlphaMod(prev_frame.texture, prev_alpha)
+                    sdl2.SDL_RenderCopy(renderer, prev_frame.texture, None, dst)
+                    sdl2.SDL_SetTextureAlphaMod(prev_frame.texture, 255)
+                if curr_alpha > 0:
+                    curr_frame = frame_set[current_index]
+                    sdl2.SDL_SetTextureAlphaMod(curr_frame.texture, curr_alpha)
+                    sdl2.SDL_RenderCopy(renderer, curr_frame.texture, None, dst)
+                    sdl2.SDL_SetTextureAlphaMod(curr_frame.texture, 255)
+            else:
+                frame = frame_set[current_index]
+                sdl2.SDL_SetTextureAlphaMod(frame.texture, base_alpha)
+                sdl2.SDL_RenderCopy(renderer, frame.texture, None, dst)
+                sdl2.SDL_SetTextureAlphaMod(frame.texture, 255)
             self._draw_outline(renderer, dst, outline_color)
 
             name_bytes = name.encode("utf-8")
@@ -266,9 +312,7 @@ class CustomNightMenu(BaseInterface):
 
         text, bx, by, bw, bh = self._back_label
         rect = sdl2.SDL_Rect(bx, by, bw, bh)
-        is_hovered = mouse_x.value >= rect.x and mouse_x.value < (rect.x + rect.w) and mouse_y.value >= rect.y and mouse_y.value < (rect.y + rect.h)
-        color = self._back_hover_color if is_hovered else self._back_color
-        render_text(renderer, self.back_font, text, color, rect.x, rect.y)
+        render_text(renderer, self.back_font, text, self._back_color, rect.x, rect.y)
 
     def _render_fade_overlay(self, renderer: int) -> None:
         if self._fade_alpha <= 0:

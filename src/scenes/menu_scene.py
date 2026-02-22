@@ -59,6 +59,7 @@ class MenuScene(BaseScene):
                 ("menu_background", self.paths.menu_background),
                 ("continue_background", self.paths.continue_background),
                 ("button_intro", self.paths.button_intro),
+                ("options_slider", self.paths.options_slider),
                 ("custom_carry_1", self.paths.custom_night_images[0]),
                 ("custom_carry_2", self.paths.custom_night_images[1]),
                 ("custom_carry_3", self.paths.custom_night_images[2]),
@@ -80,7 +81,6 @@ class MenuScene(BaseScene):
             fade_out_seconds=1.1,
         )
 
-        self.option_toggle_assets = self.asset_loader.load_textures("options_toggle", self.paths.options_toggle_frames)
         self.night_button_assets = self.asset_loader.load_textures("button_night", self.paths.night_buttons)
         self.custom_night_assets = [
             [
@@ -119,7 +119,7 @@ class MenuScene(BaseScene):
             continue_bg_asset=self.asset_loader.get("continue_background"),
             button_intro_asset=self.asset_loader.get("button_intro"),
             night_button_assets=self.night_button_assets,
-            options_toggle_frames=self.option_toggle_assets,
+            options_slider_asset=self.asset_loader.get("options_slider"),
             custom_night_assets=self.custom_night_assets,
             custom_night_video=self.paths.custom_night_video,
             initial_volume=self.manager.game.audio.master_volume,

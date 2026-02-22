@@ -29,7 +29,7 @@ class NightSelectionMenu(BaseInterface):
         # Darkened colors (from 108 -> 80 and 141 -> 110)
         self._button_color = sdl2.SDL_Color(80, 70, 60, 255)
         self._button_hover_color = sdl2.SDL_Color(110, 100, 85, 255)
-        
+
         self._last_nav_rects: dict[str, sdl2.SDL_Rect] = {}
 
     def update_fonts(self, nav_font: int) -> None:
@@ -47,13 +47,14 @@ class NightSelectionMenu(BaseInterface):
         if not self.active:
             return None
             
+        last_page = 6
         for nav_id, rect in self._last_nav_rects.items():
             if x >= rect.x and x < (rect.x + rect.w) and y >= rect.y and y < (rect.y + rect.h):
                 if nav_id == "next":
-                    self.current_page = 1
-                    return {"type": "nav_click"}
-                elif nav_id == "prev":
-                    self.current_page = 0
+                    if self.current_page >= last_page:
+                        self.current_page = 0
+                    else:
+                        self.current_page += 1
                     return {"type": "nav_click"}
                 elif nav_id == "menu_back":
                     self.active = False
@@ -83,6 +84,18 @@ class NightSelectionMenu(BaseInterface):
             and mouse_y.value >= rect.y
             and mouse_y.value < (rect.y + rect.h)
         )
+        if is_hovered and nav_id in {"menu_back", "prev", "next"}:
+            pad = max(4, int(self.height * 0.006))
+            bg_rect = sdl2.SDL_Rect(
+                rect.x - pad,
+                rect.y - pad,
+                rect.w + (pad * 2),
+                rect.h + (pad * 2),
+            )
+            sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
+            sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+            sdl2.SDL_RenderFillRect(renderer, bg_rect)
+
         color = self._button_hover_color if is_hovered else self._button_color
 
         render_text(renderer, self._nav_font, text_bytes, color, rect.x, rect.y)
@@ -93,13 +106,13 @@ class NightSelectionMenu(BaseInterface):
 
         # Target button height (reduced from 9% to 8% of screen height)
         btn_h = int(self.height * 0.08)
-        
-        v_spacing = int(self.height * 0.11)
-        
-        # Calculate total height of a 4-row layout (Page 1 has 4 rows)
-        total_h = (4 * btn_h) + (3 * (v_spacing - btn_h))
-        start_y = int((self.height - total_h) / 2) - int(self.height * 0.04)
-        
+        start_y = int(self.height * 0.26)
+        page_offset = -int(self.height * 0.01)
+
+        mouse_x = ctypes.c_int(0)
+        mouse_y = ctypes.c_int(0)
+        sdl2.SDL_GetMouseState(ctypes.byref(mouse_x), ctypes.byref(mouse_y))
+
         self._last_nav_rects.clear()
 
         # Options-Menu Back Button Position Logic
@@ -110,56 +123,26 @@ class NightSelectionMenu(BaseInterface):
         vol_h = int(self.height * 34 / 720.0) # Approximate font height used in options
         track_y = vol_y + vol_h + int(self.height * 0.02)
         track_h = max(6, int(self.height * 0.008))
-        
+
         menu_back_x = track_x - int(self.width * 0.03)
         menu_back_y = track_y + track_h + int(self.height * 0.04)
 
-        if self.current_page == 0:
-            # --- PAGE 1: Intro, Night 1, Night 2, Night 3 (Single Column) ---
-            # Lowering buttons by 2% (from -3% to -1%)
-            page_1_offset = -int(self.height * 0.01)
-            
-            # 1. Intro Button
-            intro_scale = btn_h / self.intro_asset.height
-            intro_w = int(self.intro_asset.width * intro_scale)
-            intro_dst = sdl2.SDL_Rect(
-                int((self.width - intro_w) / 2) + anchor_dx,
-                start_y + page_1_offset + anchor_dy,
-                intro_w,
-                btn_h
-            )
-            sdl2.SDL_RenderCopy(renderer, self.intro_asset.texture, None, intro_dst)
+        page_assets = [self.intro_asset] + self.night_button_assets
+        last_page = max(0, len(page_assets) - 1)
+        page_index = max(0, min(self.current_page, last_page))
+        self.current_page = page_index
 
-            # 2. Nights 1, 2, 3
-            for i in range(3):
-                asset = self.night_button_assets[i]
-                scale = btn_h / asset.height
-                w = int(asset.width * scale)
-                x = int((self.width - w) / 2)
-                y = start_y + page_1_offset + ((i + 1) * v_spacing)
-                dst = sdl2.SDL_Rect(x + anchor_dx, y + anchor_dy, w, btn_h)
-                sdl2.SDL_RenderCopy(renderer, asset.texture, None, dst)
+        asset = page_assets[page_index]
+        scale = btn_h / asset.height
+        w = int(asset.width * scale)
+        x = int((self.width - w) / 2)
+        y = start_y + page_offset
+        dst = sdl2.SDL_Rect(x + anchor_dx, y + anchor_dy, w, btn_h)
+        sdl2.SDL_RenderCopy(renderer, asset.texture, None, dst)
 
-            # Navigation
-            nav_x = int(self.width * 0.56)
-            nav_y = int(self.height * 0.68)
-            self._render_nav_text(renderer, "NEXT", nav_x, nav_y, "next", anchor_dx, anchor_dy)
-            
-            # Back to Main Menu Button (Matching Options menu exactly)
-            self._render_nav_text(renderer, "BACK", menu_back_x, menu_back_y, "menu_back", anchor_dx, anchor_dy)
+        nav_x = int(self.width * 0.56)
+        nav_y = int(self.height * 0.68)
+        self._render_nav_text(renderer, "NEXT", nav_x, nav_y, "next", anchor_dx, anchor_dy)
 
-        else:
-            # --- PAGE 2: Night 4, Night 5, Night 6 (Single Column) ---
-            for i in range(3):
-                asset = self.night_button_assets[i + 3]
-                scale = btn_h / asset.height
-                w = int(asset.width * scale)
-                x = int((self.width - w) / 2)
-                y = start_y + (i * v_spacing)
-                dst = sdl2.SDL_Rect(x + anchor_dx, y + anchor_dy, w, btn_h)
-                sdl2.SDL_RenderCopy(renderer, asset.texture, None, dst)
-
-            # Navigation
-            nav_x = int(self.width * 0.56)
-            nav_y = int(self.height * 0.68)
-            self._render_nav_text(renderer, "BACK", nav_x, nav_y, "prev", anchor_dx, anchor_dy)
+        # Back to Main Menu Button (Matching Options menu exactly)
+        self._render_nav_text(renderer, "BACK", menu_back_x, menu_back_y, "menu_back", anchor_dx, anchor_dy)

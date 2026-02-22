@@ -4,6 +4,7 @@ import ctypes
 
 import sdl2
 
+from src.interfaces.common.assets.asset_loader import TextureAsset
 from src.interfaces.common.base_interface import BaseInterface
 
 
@@ -14,25 +15,25 @@ class MainMenuOptionsMenu(BaseInterface):
         height: int,
         menu_font: int,
         back_font: int,
-        options_toggle_frames: list,
         button_color: sdl2.SDL_Color,
         button_hover_color: sdl2.SDL_Color,
         slider_track_color: sdl2.SDL_Color,
         slider_fill_color: sdl2.SDL_Color,
         slider_knob_color: sdl2.SDL_Color,
+        slider_knob_asset: TextureAsset,
         initial_volume: float = 0.7,
     ) -> None:
         self.width = max(1, width)
         self.height = max(1, height)
         self.menu_font = menu_font
         self.back_font = back_font
-        self.options_toggle_frames = options_toggle_frames
 
         self.button_color = button_color
         self.button_hover_color = button_hover_color
         self.slider_track_color = slider_track_color
         self.slider_fill_color = slider_fill_color
         self.slider_knob_color = slider_knob_color
+        self.slider_knob_asset = slider_knob_asset
 
         self.fullscreen_label: tuple[bytes, int, int, int, int] | None = None
         self.volume_label: tuple[bytes, int, int, int, int] | None = None
@@ -43,9 +44,6 @@ class MainMenuOptionsMenu(BaseInterface):
         self._safe_right = self.width
 
         self.fullscreen_enabled = False
-        self.toggle_frame_index = 0.0
-        self.toggle_anim_direction = 0
-        self.toggle_anim_fps = 34.0
 
         self.volume = max(0.0, min(1.0, initial_volume))
         self.volume_dragging = False
@@ -171,18 +169,7 @@ class MainMenuOptionsMenu(BaseInterface):
         self.volume = max(0.0, min(1.0, t))
 
     def update(self, dt: float) -> None:
-        if self.toggle_anim_direction == 0 or not self.options_toggle_frames:
-            return
-
-        max_index = float(len(self.options_toggle_frames) - 1)
-        self.toggle_frame_index += self.toggle_anim_direction * self.toggle_anim_fps * dt
-
-        if self.toggle_frame_index <= 0.0:
-            self.toggle_frame_index = 0.0
-            self.toggle_anim_direction = 0
-        elif self.toggle_frame_index >= max_index:
-            self.toggle_frame_index = max_index
-            self.toggle_anim_direction = 0
+        return
 
     def handle_mouse_down(self, x: int, y: int, anchor_dx: int, anchor_dy: int) -> dict[str, object] | None:
         if self.fullscreen_label:
@@ -196,7 +183,6 @@ class MainMenuOptionsMenu(BaseInterface):
             full_box_rect = self._with_anchor(self.fullscreen_box_rect, anchor_dx, anchor_dy)
             if self._point_in_rect(x, y, full_label_rect) or self._point_in_rect(x, y, full_box_rect):
                 self.fullscreen_enabled = not self.fullscreen_enabled
-                self.toggle_anim_direction = 1 if self.fullscreen_enabled else -1
                 return {"type": "toggle_fullscreen", "enabled": self.fullscreen_enabled}
 
         if self.back_label:
@@ -211,7 +197,7 @@ class MainMenuOptionsMenu(BaseInterface):
                 return {"type": "back_to_main"}
 
         anchored_track = self._with_anchor(self.volume_track_rect, anchor_dx, anchor_dy)
-        knob_half = max(8, int(self.height * 0.012))
+        knob_half = max(10, int(self.height * 0.016))
         knob_center_x = anchored_track.x + int(self.volume * anchored_track.w)
         knob_rect = sdl2.SDL_Rect(
             knob_center_x - knob_half,
@@ -293,18 +279,23 @@ class MainMenuOptionsMenu(BaseInterface):
             mouse_y.value,
             full_box_rect,
         )
-        full_color = self.button_hover_color if fullscreen_hovered else self.button_color
+        fullscreen_active = fullscreen_hovered or self.fullscreen_enabled
+        if fullscreen_active:
+            pad = max(4, int(self.height * 0.006))
+            bg_rect = sdl2.SDL_Rect(
+                full_label_rect.x - pad,
+                full_label_rect.y - pad,
+                full_label_rect.w + (pad * 2),
+                full_label_rect.h + (pad * 2),
+            )
+            sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
+            sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+            sdl2.SDL_RenderFillRect(renderer, bg_rect)
+
+        full_color = self.button_hover_color if fullscreen_active else self.button_color
         render_text(renderer, self.menu_font, full_text, full_color, full_label_rect.x, full_label_rect.y)
 
-        if self.options_toggle_frames:
-            frame_index = int(round(self.toggle_frame_index))
-            frame_index = max(0, min(len(self.options_toggle_frames) - 1, frame_index))
-            if frame_index > 0:
-                frame = self.options_toggle_frames[frame_index]
-                sdl2.SDL_RenderCopy(renderer, frame.texture, None, full_box_rect)
-
         volume_label_rect = sdl2.SDL_Rect(vol_x + anchor_dx, vol_y + anchor_dy, vol_w, vol_h)
-        render_text(renderer, self.menu_font, volume_text, self.button_color, volume_label_rect.x, volume_label_rect.y)
 
         track = sdl2.SDL_Rect(
             self.volume_track_rect.x + anchor_dx,
@@ -312,6 +303,33 @@ class MainMenuOptionsMenu(BaseInterface):
             self.volume_track_rect.w,
             self.volume_track_rect.h,
         )
+        knob_half = max(10, int(self.height * 0.016))
+        knob_h = track.h + (knob_half * 2)
+        scale = knob_h / max(1, self.slider_knob_asset.height)
+        knob_w = max(1, int(self.slider_knob_asset.width * scale))
+        knob_x = track.x + int(self.volume * track.w)
+        knob_rect = sdl2.SDL_Rect(
+            knob_x - int(knob_w / 2),
+            track.y - knob_half,
+            knob_w,
+            knob_h,
+        )
+        volume_active = self.volume_dragging
+        if volume_active:
+            pad = max(4, int(self.height * 0.006))
+            bg_rect = sdl2.SDL_Rect(
+                volume_label_rect.x - pad,
+                volume_label_rect.y - pad,
+                volume_label_rect.w + (pad * 2),
+                volume_label_rect.h + (pad * 2),
+            )
+            sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
+            sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+            sdl2.SDL_RenderFillRect(renderer, bg_rect)
+
+        volume_color = self.button_hover_color if volume_active else self.button_color
+        render_text(renderer, self.menu_font, volume_text, volume_color, volume_label_rect.x, volume_label_rect.y)
+
         sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
         sdl2.SDL_SetRenderDrawColor(
             renderer,
@@ -334,22 +352,24 @@ class MainMenuOptionsMenu(BaseInterface):
             )
             sdl2.SDL_RenderFillRect(renderer, fill_rect)
 
-        knob_half = max(8, int(self.height * 0.012))
-        knob_x = track.x + int(self.volume * track.w)
-        knob_rect = sdl2.SDL_Rect(knob_x - knob_half, track.y - knob_half, knob_half * 2, knob_half * 2 + track.h)
-        sdl2.SDL_SetRenderDrawColor(
-            renderer,
-            self.slider_knob_color.r,
-            self.slider_knob_color.g,
-            self.slider_knob_color.b,
-            self.slider_knob_color.a,
-        )
-        sdl2.SDL_RenderFillRect(renderer, knob_rect)
+        sdl2.SDL_RenderCopy(renderer, self.slider_knob_asset.texture, None, knob_rect)
 
         if self.back_label:
             back_text, back_x, back_y, back_w, back_h = self.back_label
             back_rect = sdl2.SDL_Rect(back_x + anchor_dx, back_y + anchor_dy, back_w, back_h)
             back_hovered = self._point_in_rect(mouse_x.value, mouse_y.value, back_rect)
+            if back_hovered:
+                pad = max(4, int(self.height * 0.006))
+                bg_rect = sdl2.SDL_Rect(
+                    back_rect.x - pad,
+                    back_rect.y - pad,
+                    back_rect.w + (pad * 2),
+                    back_rect.h + (pad * 2),
+                )
+                sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
+                sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+                sdl2.SDL_RenderFillRect(renderer, bg_rect)
+
             back_color = self.button_hover_color if back_hovered else self.button_color
             render_text(renderer, self.back_font, back_text, back_color, back_rect.x, back_rect.y)
 
