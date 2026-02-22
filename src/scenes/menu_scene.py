@@ -1,4 +1,20 @@
-﻿from src.systems.transition_manager import TransitionManager
+﻿from __future__ import annotations
+
+import random
+from pathlib import Path
+from typing import Optional, TYPE_CHECKING
+
+import sdl2
+
+from src.core.scene_manager import BaseScene
+from src.systems.transition_manager import TransitionManager
+
+if TYPE_CHECKING:
+    from src.core.scene_manager import SceneManager
+from src.interfaces.common.asset_loader import AssetLoader
+from src.interfaces.common.asset_paths import get_interface_asset_paths
+from src.interfaces.loading.warning_screen import WarningScreenInterface
+from src.interfaces.main_menu.screen import MainMenuInterface
 
 class MenuScene(BaseScene):
     def __init__(self, manager: SceneManager, renderer: int, window: int, project_root: Path) -> None:
