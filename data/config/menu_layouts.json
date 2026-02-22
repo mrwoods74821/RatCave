@@ -1,19 +1,11 @@
 ﻿{
   "main_menu": {
-    "layout": {
-      "start_y_percent": 0.44,
-      "spacing_percent": 0.052,
-      "x_offset_percent": 0.008,
-      "parallax_strength": 0.22,
-      "parallax_smooth_speed": 4.0,
-      "overscan_scale": 1.15
-    },
     "buttons": [
-      { "id": "new_game", "label": "New Game" },
-      { "id": "continue", "label": "Continue" },
-      { "id": "options", "label": "Options" },
-      { "id": "extras", "label": "Extras" },
-      { "id": "custom_night", "label": "Custom night" }
+      "New Game",
+      "Continue",
+      "Options",
+      "Extras",
+      "Custom night"
     ]
   }
 }

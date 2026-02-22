@@ -7,7 +7,10 @@ from typing import Optional, TYPE_CHECKING
 import sdl2
 
 from src.core.scene_manager import BaseScene
+<<<<<<< HEAD
 from src.systems.transition_manager import TransitionManager
+=======
+>>>>>>> parent of ab4842a (More organization)
 
 if TYPE_CHECKING:
     from src.core.scene_manager import SceneManager
@@ -15,6 +18,10 @@ from src.interfaces.common.asset_loader import AssetLoader
 from src.interfaces.common.asset_paths import get_interface_asset_paths
 from src.interfaces.loading.warning_screen import WarningScreenInterface
 from src.interfaces.main_menu.screen import MainMenuInterface
+<<<<<<< HEAD
+=======
+
+>>>>>>> parent of ab4842a (More organization)
 
 class MenuScene(BaseScene):
     def __init__(self, manager: SceneManager, renderer: int, window: int, project_root: Path) -> None:
@@ -26,16 +33,19 @@ class MenuScene(BaseScene):
         self.asset_loader = AssetLoader(self.renderer)
         self.paths = get_interface_asset_paths(self.project_root)
         self.menu_interface: Optional[MainMenuInterface] = None
-        self.transitions = TransitionManager(self.renderer)
         
+        self.fade_in_seconds = 2.4
+        self.menu_intro_elapsed = 0.0
         self.music_started = False
+        
         self.quitting = False
+        self.quit_fade_elapsed = 0.0
+        self.quit_fade_duration = 1.0
 
     def enter(self) -> None:
         self._load_assets()
         self._initialize_ui()
         self._load_audio()
-        self.transitions.start_fade_in(2.4)
 
     def _load_assets(self) -> None:
         warning_screen = WarningScreenInterface(
@@ -61,7 +71,6 @@ class MenuScene(BaseScene):
 
     def _initialize_ui(self) -> None:
         self.menu_interface = MainMenuInterface(
-            renderer=self.renderer,
             width=self.manager.game.width,
             height=self.manager.game.height,
             bg_asset=self.asset_loader.get("menu_background"),
@@ -93,7 +102,7 @@ class MenuScene(BaseScene):
             self.menu_interface.handle_mouse_up(event.button.x, event.button.y)
         elif event.type == sdl2.SDL_KEYDOWN:
             if event.key.keysym.sym == sdl2.SDLK_ESCAPE:
-                self._on_quit({})
+                self.quitting = True
 
     def _handle_mouse_click(self, x: int, y: int) -> None:
         action = self.menu_interface.handle_mouse_down(x, y)
@@ -143,22 +152,23 @@ class MenuScene(BaseScene):
 
     def _on_quit(self, _action: dict) -> None:
         self.quitting = True
-        self.transitions.start_fade_out(1.0)
 
     def update(self, dt: float) -> None:
-        self.transitions.update(dt)
-        
-        if self.quitting and not self.transitions.is_active:
-            self.manager.game.stop()
+        if self.quitting:
+            self.quit_fade_elapsed += dt
+            if self.quit_fade_elapsed >= self.quit_fade_duration:
+                self.manager.game.stop()
             return
 
         if self.menu_interface:
             self.menu_interface.update(dt)
             
-        music_start_early_seconds = 0.5
-        music_start_time = max(0.0, 2.4 - music_start_early_seconds)
+        self.menu_intro_elapsed += dt
         
-        if self.music_started is False and self.transitions.fade_alpha < 200: # Simple heuristic for music start
+        music_start_early_seconds = 0.5
+        music_start_time = max(0.0, self.fade_in_seconds - music_start_early_seconds)
+        
+        if self.menu_intro_elapsed >= music_start_time and not self.music_started:
             self.manager.game.audio.play_music()
             self.music_started = True
 
@@ -167,7 +177,25 @@ class MenuScene(BaseScene):
             return
             
         self.menu_interface.render(self.renderer)
-        self.transitions.render(self.manager.game.width, self.manager.game.height)
+        
+        # Fade in overlay
+        fade_t = min(1.0, self.menu_intro_elapsed / max(0.001, self.fade_in_seconds))
+        fade_alpha = int((1.0 - fade_t) * 255)
+        if fade_alpha > 0:
+            sdl2.SDL_SetRenderDrawBlendMode(self.renderer, sdl2.SDL_BLENDMODE_BLEND)
+            sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, fade_alpha)
+            rect = sdl2.SDL_Rect(0, 0, self.manager.game.width, self.manager.game.height)
+            sdl2.SDL_RenderFillRect(self.renderer, rect)
+            
+        # Fade out to black on quit
+        if self.quitting:
+            fade_t = min(1.0, self.quit_fade_elapsed / self.quit_fade_duration)
+            fade_alpha = int(fade_t * 255)
+            if fade_alpha > 0:
+                sdl2.SDL_SetRenderDrawBlendMode(self.renderer, sdl2.SDL_BLENDMODE_BLEND)
+                sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, fade_alpha)
+                rect = sdl2.SDL_Rect(0, 0, self.manager.game.width, self.manager.game.height)
+                sdl2.SDL_RenderFillRect(self.renderer, rect)
 
     def exit(self) -> None:
         self.manager.game.audio.stop_music()
