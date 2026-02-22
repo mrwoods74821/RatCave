@@ -1,5 +1,4 @@
-<<<<<<< HEAD
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import random
 from pathlib import Path
@@ -8,24 +7,14 @@ from typing import Optional, TYPE_CHECKING
 import sdl2
 
 from src.core.scene_manager import BaseScene
-<<<<<<< HEAD
-from src.systems.transition_manager import TransitionManager
-=======
->>>>>>> parent of ab4842a (More organization)
-
-if TYPE_CHECKING:
-    from src.core.scene_manager import SceneManager
 from src.interfaces.common.asset_loader import AssetLoader
 from src.interfaces.common.asset_paths import get_interface_asset_paths
 from src.interfaces.loading.warning_screen import WarningScreenInterface
 from src.interfaces.main_menu.screen import MainMenuInterface
-<<<<<<< HEAD
-=======
 
->>>>>>> parent of ab4842a (More organization)
-=======
-﻿from src.systems.transition_manager import TransitionManager
->>>>>>> parent of 5c525bd (Inputs restored)
+if TYPE_CHECKING:
+    from src.core.scene_manager import SceneManager
+
 
 class MenuScene(BaseScene):
     def __init__(self, manager: SceneManager, renderer: int, window: int, project_root: Path) -> None:
@@ -33,15 +22,15 @@ class MenuScene(BaseScene):
         self.renderer = renderer
         self.window = window
         self.project_root = project_root
-        
+
         self.asset_loader = AssetLoader(self.renderer)
         self.paths = get_interface_asset_paths(self.project_root)
         self.menu_interface: Optional[MainMenuInterface] = None
-        
+
         self.fade_in_seconds = 2.4
         self.menu_intro_elapsed = 0.0
         self.music_started = False
-        
+
         self.quitting = False
         self.quit_fade_elapsed = 0.0
         self.quit_fade_duration = 1.0
@@ -91,7 +80,7 @@ class MenuScene(BaseScene):
         audio.load_sfx("click", self.paths.menu_click_sfx)
         for i, open_sfx_path in enumerate(self.paths.options_open_sfx):
             audio.load_sfx(f"options_open_{i}", open_sfx_path)
-            
+
         self.options_open_sfx_count = len(self.paths.options_open_sfx)
 
     def handle_event(self, event: sdl2.SDL_Event) -> None:
@@ -166,12 +155,12 @@ class MenuScene(BaseScene):
 
         if self.menu_interface:
             self.menu_interface.update(dt)
-            
+
         self.menu_intro_elapsed += dt
-        
+
         music_start_early_seconds = 0.5
         music_start_time = max(0.0, self.fade_in_seconds - music_start_early_seconds)
-        
+
         if self.menu_intro_elapsed >= music_start_time and not self.music_started:
             self.manager.game.audio.play_music()
             self.music_started = True
@@ -179,10 +168,9 @@ class MenuScene(BaseScene):
     def render(self) -> None:
         if not self.menu_interface:
             return
-            
+
         self.menu_interface.render(self.renderer)
-        
-        # Fade in overlay
+
         fade_t = min(1.0, self.menu_intro_elapsed / max(0.001, self.fade_in_seconds))
         fade_alpha = int((1.0 - fade_t) * 255)
         if fade_alpha > 0:
@@ -190,8 +178,7 @@ class MenuScene(BaseScene):
             sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, fade_alpha)
             rect = sdl2.SDL_Rect(0, 0, self.manager.game.width, self.manager.game.height)
             sdl2.SDL_RenderFillRect(self.renderer, rect)
-            
-        # Fade out to black on quit
+
         if self.quitting:
             fade_t = min(1.0, self.quit_fade_elapsed / self.quit_fade_duration)
             fade_alpha = int(fade_t * 255)
