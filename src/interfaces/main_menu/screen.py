@@ -10,11 +10,14 @@ import sdl2.sdlttf as sdlttf
 from src.interfaces.common.asset_loader import TextureAsset
 from src.interfaces.main_menu.options import MainMenuOptionsMenu
 from src.interfaces.main_menu.night_selection import NightSelectionMenu
+from src.systems.vfx_manager import VFXManager
+import json
 
 
 class MainMenuInterface:
     def __init__(
         self,
+        renderer: int,
         width: int,
         height: int,
         bg_asset: TextureAsset,
@@ -24,6 +27,7 @@ class MainMenuInterface:
         options_toggle_frames: list[TextureAsset],
         initial_volume: float = 0.7,
     ) -> None:
+        self.renderer = renderer
         self.width = width
         self.height = height
         self.bg_asset = bg_asset
@@ -32,33 +36,10 @@ class MainMenuInterface:
         self.night_button_assets = night_button_assets
         self._options_toggle_frames = options_toggle_frames
 
-        self.startup_fade_seconds = 2.0
-        self.startup_zoom_seconds = 2.0
-        self.overscan_scale = 1.15
-        self._rng = random.Random()
+        self.project_root = Path(__file__).resolve().parents[3]
+        self._load_config()
 
-        self._flicker_queue: list[tuple[float, int]] = []
-        self._next_flicker_in = self._rng.uniform(1.6, 4.8)
-        self._flicker_time_left = 0.0
-        self._flicker_alpha = 0
-
-        self._parallax_target_nx = 0.0
-        self._parallax_target_ny = 0.0
-        self._parallax_current_nx = 0.0
-        self._parallax_current_ny = 0.0
-        self._parallax_strength = 0.22
-        self._parallax_smooth_speed = 4.0
-
-        self._elapsed = 0.0
-        self._mode = "main"
-
-        self._main_buttons = [
-            ("new_game", "New Game"),
-            ("continue", "Continue"),
-            ("options", "Options"),
-            ("extras", "Extras"),
-            ("custom_night", "Custom night"),
-        ]
+        self.vfx = VFXManager(renderer=self.renderer)
         self._button_color = sdl2.SDL_Color(108, 96, 80, 255)
         self._button_hover_color = sdl2.SDL_Color(141, 129, 109, 255)
         self._slider_track_color = sdl2.SDL_Color(86, 76, 62, 255)
@@ -142,16 +123,39 @@ class MainMenuInterface:
         self._night_selection_menu.set_view_size(self.width, self.height)
         self._night_selection_menu.update_fonts(self._back_font)
 
+    def _load_config(self) -> None:
+        config_path = self.project_root / "data" / "config" / "menu_layouts.json"
+        with open(config_path, "r") as f:
+            self._config = json.load(f)["main_menu"]
+        
+        layout = self._config["layout"]
+        self.startup_fade_seconds = layout.get("startup_fade_seconds", 2.0)
+        self.startup_zoom_seconds = layout.get("startup_zoom_seconds", 2.0)
+        self.overscan_scale = layout["overscan_scale"]
+        
+        self._parallax_target_nx = 0.0
+        self._parallax_target_ny = 0.0
+        self._parallax_current_nx = 0.0
+        self._parallax_current_ny = 0.0
+        self._parallax_strength = layout["parallax_strength"]
+        self._parallax_smooth_speed = layout["parallax_smooth_speed"]
+
+        self._elapsed = 0.0
+        self._mode = "main"
+
     def _rebuild_layouts(self) -> None:
         self._main_button_layout = self._build_main_button_layout()
 
     def _build_main_button_layout(self) -> list[tuple[str, bytes, int, int, int, int]]:
+        layout_cfg = self._config["layout"]
         layout: list[tuple[str, bytes, int, int, int, int]] = []
-        start_y = int(self.height * 0.44)
-        spacing = int(self.height * 0.052)
-        x_offset = int(self.width * 0.008)
+        start_y = int(self.height * layout_cfg["start_y_percent"])
+        spacing = int(self.height * layout_cfg["spacing_percent"])
+        x_offset = int(self.width * layout_cfg["x_offset_percent"])
 
-        for idx, (button_id, label) in enumerate(self._main_buttons):
+        for idx, btn in enumerate(self._config["buttons"]):
+            button_id = btn["id"]
+            label = btn["label"]
             label_bytes = label.encode("utf-8")
             text_w = ctypes.c_int(0)
             text_h = ctypes.c_int(0)
@@ -168,78 +172,9 @@ class MainMenuInterface:
         t = max(0.0, min(1.0, t))
         return 1.0 - ((1.0 - t) ** 3)
 
-    def _queue_flicker_pattern(self) -> None:
-        self._flicker_queue.clear()
-        roll = self._rng.random()
-
-        if roll < 0.55:
-            self._flicker_queue.append((self._rng.uniform(0.05, 0.13), self._rng.randint(10, 34)))
-            self._next_flicker_in = self._rng.uniform(2.0, 5.8)
-            return
-
-        if roll < 0.9:
-            pulses = self._rng.randint(2, 4)
-            for i in range(pulses):
-                self._flicker_queue.append((self._rng.uniform(0.03, 0.09), self._rng.randint(16, 55)))
-                if i < pulses - 1:
-                    self._flicker_queue.append((self._rng.uniform(0.02, 0.07), 0))
-            self._next_flicker_in = self._rng.uniform(1.6, 4.2)
-            return
-
-        self._flicker_queue.append((self._rng.uniform(0.09, 0.2), self._rng.randint(45, 85)))
-        self._flicker_queue.append((self._rng.uniform(0.03, 0.08), 0))
-        self._flicker_queue.append((self._rng.uniform(0.04, 0.1), self._rng.randint(18, 42)))
-        self._next_flicker_in = self._rng.uniform(3.0, 7.0)
-
-    def _update_flicker(self, dt: float) -> None:
-        remaining = dt
-
-        while remaining > 0.0:
-            if self._flicker_time_left > 0.0:
-                step = min(self._flicker_time_left, remaining)
-                self._flicker_time_left -= step
-                remaining -= step
-
-                if self._flicker_time_left > 0.0:
-                    return
-
-                self._flicker_alpha = 0
-                continue
-
-            if self._flicker_queue:
-                duration, alpha = self._flicker_queue.pop(0)
-                self._flicker_time_left = duration
-                self._flicker_alpha = alpha
-                continue
-
-            if self._next_flicker_in > remaining:
-                self._next_flicker_in -= remaining
-                return
-
-            remaining -= self._next_flicker_in
-            self._next_flicker_in = 0.0
-            self._queue_flicker_pattern()
-
-    def _update_parallax(self, dt: float) -> None:
-        if self.width <= 0 or self.height <= 0:
-            return
-
-        mouse_x = ctypes.c_int(0)
-        mouse_y = ctypes.c_int(0)
-        sdl2.SDL_GetMouseState(ctypes.byref(mouse_x), ctypes.byref(mouse_y))
-
-        target_nx = ((mouse_x.value / self.width) * 2.0) - 1.0
-        target_ny = ((mouse_y.value / self.height) * 2.0) - 1.0
-        self._parallax_target_nx = max(-1.0, min(1.0, target_nx))
-        self._parallax_target_ny = max(-1.0, min(1.0, target_ny))
-
-        smooth_t = min(1.0, dt * self._parallax_smooth_speed)
-        self._parallax_current_nx += (self._parallax_target_nx - self._parallax_current_nx) * smooth_t
-        self._parallax_current_ny += (self._parallax_target_ny - self._parallax_current_ny) * smooth_t
-
     def update(self, dt: float) -> None:
         self._elapsed += dt
-        self._update_flicker(dt)
+        self.vfx.update(dt)
         self._update_parallax(dt)
         self._options_menu.update(dt)
 
@@ -371,25 +306,9 @@ class MainMenuInterface:
             render_text=self._render_text,
         )
 
-    def _render_flicker_overlay(self, renderer: int) -> None:
-        if self._flicker_alpha <= 0:
-            return
-
-        sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
-        sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, self._flicker_alpha)
-        rect = sdl2.SDL_Rect(0, 0, self.width, self.height)
-        sdl2.SDL_RenderFillRect(renderer, rect)
-
     def _render_startup_fade(self, renderer: int) -> None:
-        fade_t = min(self._elapsed / self.startup_fade_seconds, 1.0)
-        if fade_t >= 1.0:
-            return
-
-        alpha = int((1.0 - fade_t) * 255)
-        sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
-        sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, alpha)
-        full = sdl2.SDL_Rect(0, 0, self.width, self.height)
-        sdl2.SDL_RenderFillRect(renderer, full)
+        # Note: scene-level transition should handle this, but keeping for compatibility for now
+        pass
 
     def render(self, renderer: int) -> None:
         fit_scale = max(self.width / self.bg_asset.width, self.height / self.bg_asset.height)
@@ -435,8 +354,7 @@ class MainMenuInterface:
         else:
             self._render_options_menu(renderer, text_anchor_dx, text_anchor_dy)
 
-        self._render_flicker_overlay(renderer)
-        self._render_startup_fade(renderer)
+        self.vfx.render_flicker(self.width, self.height)
 
     def shutdown(self) -> None:
         if self._menu_font:
