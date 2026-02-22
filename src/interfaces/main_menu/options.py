@@ -4,8 +4,10 @@ import ctypes
 
 import sdl2
 
+from src.interfaces.common.base_interface import BaseInterface
 
-class MainMenuOptionsMenu:
+
+class MainMenuOptionsMenu(BaseInterface):
     def __init__(
         self,
         width: int,

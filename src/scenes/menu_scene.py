@@ -7,8 +7,8 @@ from typing import Optional, TYPE_CHECKING
 import sdl2
 
 from src.core.scene_manager import BaseScene
-from src.interfaces.common.asset_loader import AssetLoader
-from src.interfaces.common.asset_paths import get_interface_asset_paths
+from src.interfaces.common.assets.asset_loader import AssetLoader
+from src.interfaces.common.assets.asset_paths import get_interface_asset_paths
 from src.interfaces.loading.warning_screen import WarningScreenInterface
 from src.interfaces.main_menu.screen import MainMenuInterface
 
@@ -30,6 +30,12 @@ class MenuScene(BaseScene):
         self.fade_in_seconds = 2.4
         self.menu_intro_elapsed = 0.0
         self.music_started = False
+        self._music_fade_seconds = 1.0
+        self._pending_music_path: Optional[Path] = None
+        self._pending_music_timer = 0.0
+        self._current_music_path: Optional[Path] = None
+        self._last_menu_mode: Optional[str] = None
+        self._returning_from_custom_night = False
 
         self.quitting = False
         self.quit_fade_elapsed = 0.0
@@ -53,6 +59,21 @@ class MenuScene(BaseScene):
                 ("menu_background", self.paths.menu_background),
                 ("continue_background", self.paths.continue_background),
                 ("button_intro", self.paths.button_intro),
+                ("custom_carry_1", self.paths.custom_night_images[0]),
+                ("custom_carry_2", self.paths.custom_night_images[1]),
+                ("custom_carry_3", self.paths.custom_night_images[2]),
+                ("custom_jolly_1", self.paths.custom_night_images[3]),
+                ("custom_jolly_2", self.paths.custom_night_images[4]),
+                ("custom_jolly_3", self.paths.custom_night_images[5]),
+                ("custom_layla_1", self.paths.custom_night_images[6]),
+                ("custom_layla_2", self.paths.custom_night_images[7]),
+                ("custom_layla_3", self.paths.custom_night_images[8]),
+                ("custom_ricky_1", self.paths.custom_night_images[9]),
+                ("custom_ricky_2", self.paths.custom_night_images[10]),
+                ("custom_ricky_3", self.paths.custom_night_images[11]),
+                ("custom_sally_1", self.paths.custom_night_images[12]),
+                ("custom_sally_2", self.paths.custom_night_images[13]),
+                ("custom_sally_3", self.paths.custom_night_images[14]),
             ],
             warning_seconds=10.0,
             fade_in_seconds=1.1,
@@ -61,9 +82,37 @@ class MenuScene(BaseScene):
 
         self.option_toggle_assets = self.asset_loader.load_textures("options_toggle", self.paths.options_toggle_frames)
         self.night_button_assets = self.asset_loader.load_textures("button_night", self.paths.night_buttons)
+        self.custom_night_assets = [
+            [
+                self.asset_loader.get("custom_carry_1"),
+                self.asset_loader.get("custom_carry_2"),
+                self.asset_loader.get("custom_carry_3"),
+            ],
+            [
+                self.asset_loader.get("custom_jolly_1"),
+                self.asset_loader.get("custom_jolly_2"),
+                self.asset_loader.get("custom_jolly_3"),
+            ],
+            [
+                self.asset_loader.get("custom_layla_1"),
+                self.asset_loader.get("custom_layla_2"),
+                self.asset_loader.get("custom_layla_3"),
+            ],
+            [
+                self.asset_loader.get("custom_ricky_1"),
+                self.asset_loader.get("custom_ricky_2"),
+                self.asset_loader.get("custom_ricky_3"),
+            ],
+            [
+                self.asset_loader.get("custom_sally_1"),
+                self.asset_loader.get("custom_sally_2"),
+                self.asset_loader.get("custom_sally_3"),
+            ],
+        ]
 
     def _initialize_ui(self) -> None:
         self.menu_interface = MainMenuInterface(
+            renderer=self.renderer,
             width=self.manager.game.width,
             height=self.manager.game.height,
             bg_asset=self.asset_loader.get("menu_background"),
@@ -71,17 +120,87 @@ class MenuScene(BaseScene):
             button_intro_asset=self.asset_loader.get("button_intro"),
             night_button_assets=self.night_button_assets,
             options_toggle_frames=self.option_toggle_assets,
+            custom_night_assets=self.custom_night_assets,
+            custom_night_video=self.paths.custom_night_video,
             initial_volume=self.manager.game.audio.master_volume,
         )
+        self._last_menu_mode = self.menu_interface.get_mode()
 
     def _load_audio(self) -> None:
         audio = self.manager.game.audio
         audio.load_music(self.paths.menu_music)
+        self._current_music_path = self.paths.menu_music
         audio.load_sfx("click", self.paths.menu_click_sfx)
         for i, open_sfx_path in enumerate(self.paths.options_open_sfx):
             audio.load_sfx(f"options_open_{i}", open_sfx_path)
 
         self.options_open_sfx_count = len(self.paths.options_open_sfx)
+
+    def _start_music_transition(self, path: Path) -> None:
+        if self._pending_music_path is not None:
+            return
+
+        audio = self.manager.game.audio
+        is_playing = audio.is_music_playing()
+
+        if self._current_music_path == path and is_playing:
+            self.music_started = True
+            return
+
+        fade_ms = int(self._music_fade_seconds * 1000)
+        if is_playing:
+            audio.fade_out_music(fade_ms)
+            self._pending_music_path = path
+            self._pending_music_timer = self._music_fade_seconds
+        else:
+            audio.load_music(path)
+            audio.play_music_fade(fade_ms)
+            self.music_started = True
+            self._current_music_path = path
+
+    def _update_music_transition(self, dt: float) -> None:
+        if self._pending_music_path is None:
+            return
+
+        self._pending_music_timer -= dt
+        if self._pending_music_timer > 0:
+            return
+
+        path = self._pending_music_path
+        self._pending_music_path = None
+        self.manager.game.audio.load_music(path)
+        self.manager.game.audio.play_music_fade(int(self._music_fade_seconds * 1000))
+        self.music_started = True
+        self._current_music_path = path
+
+    def _sync_menu_mode_music(self) -> None:
+        if not self.menu_interface:
+            return
+
+        current_mode = self.menu_interface.get_mode()
+        if self._pending_music_path is not None:
+            self._last_menu_mode = current_mode
+            return
+
+        if self.menu_interface.is_transitioning_to_custom_night():
+            self._last_menu_mode = current_mode
+            return
+
+        if self.menu_interface.is_custom_night_exiting():
+            self._last_menu_mode = current_mode
+            return
+
+        if current_mode == "custom_night":
+            if self._current_music_path != self.paths.custom_night_music or not self.manager.game.audio.is_music_playing():
+                self._start_music_transition(self.paths.custom_night_music)
+        else:
+            if self._current_music_path != self.paths.menu_music or not self.manager.game.audio.is_music_playing():
+                self._start_music_transition(self.paths.menu_music)
+
+        if self._last_menu_mode == "custom_night" and current_mode == "main":
+            self.menu_intro_elapsed = 0.0
+
+        self._last_menu_mode = current_mode
 
     def handle_event(self, event: sdl2.SDL_Event) -> None:
         if not self.menu_interface or self.quitting:
@@ -118,6 +237,8 @@ class MenuScene(BaseScene):
             "back_to_main": self._on_ui_nav,
             "open_continue": self._on_ui_nav,
             "nav_click": self._on_ui_nav,
+            "open_custom_night": self._on_custom_night_open,
+            "custom_night_back": self._on_custom_night_back,
             "volume_changed": self._on_volume_changed,
             "quit_game": self._on_quit,
         }
@@ -140,6 +261,14 @@ class MenuScene(BaseScene):
             idx = random.randint(0, self.options_open_sfx_count - 1)
             self.manager.game.audio.play_sfx(f"options_open_{idx}")
 
+    def _on_custom_night_open(self, _action: dict) -> None:
+        self._on_ui_nav(_action)
+        self._start_music_transition(self.paths.custom_night_music)
+
+    def _on_custom_night_back(self, _action: dict) -> None:
+        self._returning_from_custom_night = True
+        self._start_music_transition(self.paths.menu_music)
+
     def _on_volume_changed(self, action: dict) -> None:
         self.manager.game.audio.set_master_volume(float(action.get("volume", 0.7)))
 
@@ -153,8 +282,14 @@ class MenuScene(BaseScene):
                 self.manager.game.stop()
             return
 
+        self._update_music_transition(dt)
+
         if self.menu_interface:
             self.menu_interface.update(dt)
+            if self._returning_from_custom_night and self.menu_interface.get_mode() == "main":
+                self.menu_intro_elapsed = 0.0
+                self._returning_from_custom_night = False
+            self._sync_menu_mode_music()
 
         self.menu_intro_elapsed += dt
 
@@ -162,8 +297,7 @@ class MenuScene(BaseScene):
         music_start_time = max(0.0, self.fade_in_seconds - music_start_early_seconds)
 
         if self.menu_intro_elapsed >= music_start_time and not self.music_started:
-            self.manager.game.audio.play_music()
-            self.music_started = True
+            self._start_music_transition(self.paths.menu_music)
 
     def render(self) -> None:
         if not self.menu_interface:

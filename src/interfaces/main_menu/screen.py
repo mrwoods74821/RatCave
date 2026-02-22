@@ -7,14 +7,20 @@ import random
 import sdl2
 import sdl2.sdlttf as sdlttf
 
-from src.interfaces.common.asset_loader import TextureAsset
+from src.interfaces.common.assets.asset_loader import TextureAsset
+from src.interfaces.common.base_interface import BaseInterface
+from src.interfaces.common.text_renderer import render_text
+from src.interfaces.main_menu.custom_night import CustomNightAssets, CustomNightMenu
+from src.interfaces.main_menu.effects import FlickerEffect, ParallaxEffect, ease_out_cubic
+from src.interfaces.main_menu.layout import build_main_button_layout, get_scaled_font_size
 from src.interfaces.main_menu.options import MainMenuOptionsMenu
 from src.interfaces.main_menu.night_selection import NightSelectionMenu
 
 
-class MainMenuInterface:
+class MainMenuInterface(BaseInterface):
     def __init__(
         self,
+        renderer: int,
         width: int,
         height: int,
         bg_asset: TextureAsset,
@@ -22,8 +28,11 @@ class MainMenuInterface:
         button_intro_asset: TextureAsset,
         night_button_assets: list[TextureAsset],
         options_toggle_frames: list[TextureAsset],
+        custom_night_assets: list[list[TextureAsset]],
+        custom_night_video: Path,
         initial_volume: float = 0.7,
     ) -> None:
+        self.renderer = renderer
         self.width = width
         self.height = height
         self.bg_asset = bg_asset
@@ -37,20 +46,18 @@ class MainMenuInterface:
         self.overscan_scale = 1.15
         self._rng = random.Random()
 
-        self._flicker_queue: list[tuple[float, int]] = []
-        self._next_flicker_in = self._rng.uniform(1.6, 4.8)
-        self._flicker_time_left = 0.0
-        self._flicker_alpha = 0
-
-        self._parallax_target_nx = 0.0
-        self._parallax_target_ny = 0.0
-        self._parallax_current_nx = 0.0
-        self._parallax_current_ny = 0.0
-        self._parallax_strength = 0.22
-        self._parallax_smooth_speed = 4.0
+        self._flicker = FlickerEffect(self._rng)
+        self._parallax = ParallaxEffect(strength=0.22, smooth_speed=4.0)
 
         self._elapsed = 0.0
         self._mode = "main"
+
+        self._transition_state: str | None = None
+        self._transition_elapsed = 0.0
+        self._transition_duration = 1.2
+        self._transition_zoom = 0.08
+        self._transition_hide_buttons_t = 0.86
+        self._custom_night_exiting = False
 
         self._main_buttons = [
             ("new_game", "New Game"),
@@ -63,7 +70,7 @@ class MainMenuInterface:
         self._button_hover_color = sdl2.SDL_Color(141, 129, 109, 255)
         self._slider_track_color = sdl2.SDL_Color(86, 76, 62, 255)
         self._slider_fill_color = sdl2.SDL_Color(141, 129, 109, 255)
-        self._slider_knob_color = sdl2.SDL_Color(172, 158, 136, 255)
+        self._slider_knob_color = sdl2.SDL_Color(140, 126, 106, 255)
 
         self._menu_font = self._open_menu_font(self._get_scaled_font_size())
         self._back_font = self._open_menu_font(self._get_scaled_back_font_size())
@@ -95,17 +102,31 @@ class MainMenuInterface:
         self._night_selection_menu.update_fonts(self._back_font)
         self._night_selection_menu.update_colors(self._button_color, self._button_hover_color)
 
+        if len(custom_night_assets) < 5:
+            raise ValueError("Custom night assets must include 5 texture sets in order.")
+        custom_assets = CustomNightAssets(
+            carry=custom_night_assets[0],
+            jolly=custom_night_assets[1],
+            layla=custom_night_assets[2],
+            ricky=custom_night_assets[3],
+            sally=custom_night_assets[4],
+        )
+        self._custom_night_menu = CustomNightMenu(
+            renderer=self.renderer,
+            width=self.width,
+            height=self.height,
+            video_path=custom_night_video,
+            assets=custom_assets,
+            back_font=self._back_font,
+        )
+
         self._rebuild_layouts()
 
     def _get_scaled_font_size(self) -> int:
-        base_size = 34
-        scale = self.height / 720.0
-        return max(12, int(base_size * scale))
+        return get_scaled_font_size(self.height, base_size=34, min_size=12)
 
     def _get_scaled_back_font_size(self) -> int:
-        base_size = 26  # Smaller base size for back button
-        scale = self.height / 720.0
-        return max(10, int(base_size * scale))
+        return get_scaled_font_size(self.height, base_size=26, min_size=10)
 
     def _open_menu_font(self, font_size: int) -> int:
         candidate_paths = [
@@ -141,107 +162,44 @@ class MainMenuInterface:
         self._options_menu.set_view_size(self.width, self.height)
         self._night_selection_menu.set_view_size(self.width, self.height)
         self._night_selection_menu.update_fonts(self._back_font)
+        self._custom_night_menu.set_view_size(self.width, self.height)
+        self._custom_night_menu.update_font(self._back_font)
 
     def _rebuild_layouts(self) -> None:
-        self._main_button_layout = self._build_main_button_layout()
+        self._main_button_layout = build_main_button_layout(
+            width=self.width,
+            height=self.height,
+            menu_font=self._menu_font,
+            buttons=self._main_buttons,
+        )
 
-    def _build_main_button_layout(self) -> list[tuple[str, bytes, int, int, int, int]]:
-        layout: list[tuple[str, bytes, int, int, int, int]] = []
-        start_y = int(self.height * 0.44)
-        spacing = int(self.height * 0.052)
-        x_offset = int(self.width * 0.008)
-
-        for idx, (button_id, label) in enumerate(self._main_buttons):
-            label_bytes = label.encode("utf-8")
-            text_w = ctypes.c_int(0)
-            text_h = ctypes.c_int(0)
-            if sdlttf.TTF_SizeUTF8(self._menu_font, label_bytes, ctypes.byref(text_w), ctypes.byref(text_h)) != 0:
-                continue
-
-            base_x = int((self.width - text_w.value) / 2) + x_offset
-            base_y = start_y + (idx * spacing)
-            layout.append((button_id, label_bytes, base_x, base_y, text_w.value, text_h.value))
-
-        return layout
-
-    def _ease_out_cubic(self, t: float) -> float:
-        t = max(0.0, min(1.0, t))
-        return 1.0 - ((1.0 - t) ** 3)
-
-    def _queue_flicker_pattern(self) -> None:
-        self._flicker_queue.clear()
-        roll = self._rng.random()
-
-        if roll < 0.55:
-            self._flicker_queue.append((self._rng.uniform(0.05, 0.13), self._rng.randint(10, 34)))
-            self._next_flicker_in = self._rng.uniform(2.0, 5.8)
+    def _start_custom_night_transition(self) -> None:
+        if self._transition_state or self._mode != "main":
             return
-
-        if roll < 0.9:
-            pulses = self._rng.randint(2, 4)
-            for i in range(pulses):
-                self._flicker_queue.append((self._rng.uniform(0.03, 0.09), self._rng.randint(16, 55)))
-                if i < pulses - 1:
-                    self._flicker_queue.append((self._rng.uniform(0.02, 0.07), 0))
-            self._next_flicker_in = self._rng.uniform(1.6, 4.2)
-            return
-
-        self._flicker_queue.append((self._rng.uniform(0.09, 0.2), self._rng.randint(45, 85)))
-        self._flicker_queue.append((self._rng.uniform(0.03, 0.08), 0))
-        self._flicker_queue.append((self._rng.uniform(0.04, 0.1), self._rng.randint(18, 42)))
-        self._next_flicker_in = self._rng.uniform(3.0, 7.0)
-
-    def _update_flicker(self, dt: float) -> None:
-        remaining = dt
-
-        while remaining > 0.0:
-            if self._flicker_time_left > 0.0:
-                step = min(self._flicker_time_left, remaining)
-                self._flicker_time_left -= step
-                remaining -= step
-
-                if self._flicker_time_left > 0.0:
-                    return
-
-                self._flicker_alpha = 0
-                continue
-
-            if self._flicker_queue:
-                duration, alpha = self._flicker_queue.pop(0)
-                self._flicker_time_left = duration
-                self._flicker_alpha = alpha
-                continue
-
-            if self._next_flicker_in > remaining:
-                self._next_flicker_in -= remaining
-                return
-
-            remaining -= self._next_flicker_in
-            self._next_flicker_in = 0.0
-            self._queue_flicker_pattern()
-
-    def _update_parallax(self, dt: float) -> None:
-        if self.width <= 0 or self.height <= 0:
-            return
-
-        mouse_x = ctypes.c_int(0)
-        mouse_y = ctypes.c_int(0)
-        sdl2.SDL_GetMouseState(ctypes.byref(mouse_x), ctypes.byref(mouse_y))
-
-        target_nx = ((mouse_x.value / self.width) * 2.0) - 1.0
-        target_ny = ((mouse_y.value / self.height) * 2.0) - 1.0
-        self._parallax_target_nx = max(-1.0, min(1.0, target_nx))
-        self._parallax_target_ny = max(-1.0, min(1.0, target_ny))
-
-        smooth_t = min(1.0, dt * self._parallax_smooth_speed)
-        self._parallax_current_nx += (self._parallax_target_nx - self._parallax_current_nx) * smooth_t
-        self._parallax_current_ny += (self._parallax_target_ny - self._parallax_current_ny) * smooth_t
+        self._transition_state = "to_custom_night"
+        self._transition_elapsed = 0.0
 
     def update(self, dt: float) -> None:
         self._elapsed += dt
-        self._update_flicker(dt)
-        self._update_parallax(dt)
-        self._options_menu.update(dt)
+        self._flicker.update(dt)
+        self._parallax.update(dt, self.width, self.height)
+
+        if self._transition_state == "to_custom_night":
+            self._transition_elapsed += dt
+            if self._transition_elapsed >= self._transition_duration:
+                self._transition_elapsed = self._transition_duration
+                self._transition_state = None
+                self._mode = "custom_night"
+                self._custom_night_exiting = False
+                self._custom_night_menu.reset_fade()
+
+        if self._mode == "custom_night":
+            self._custom_night_menu.update(dt)
+            if self._custom_night_exiting and self._custom_night_menu.exit_fade_complete():
+                self._custom_night_exiting = False
+                self._mode = "main"
+        elif self._mode == "options":
+            self._options_menu.update(dt)
 
     def _point_in_rect(self, x: int, y: int, rect: sdl2.SDL_Rect) -> bool:
         return x >= rect.x and x < (rect.x + rect.w) and y >= rect.y and y < (rect.y + rect.h)
@@ -249,7 +207,29 @@ class MainMenuInterface:
     def get_volume(self) -> float:
         return self._options_menu.get_volume()
 
+    def get_mode(self) -> str:
+        return self._mode
+
+    def is_custom_night_exiting(self) -> bool:
+        return self._custom_night_exiting
+
+    def is_transitioning_to_custom_night(self) -> bool:
+        return self._transition_state == "to_custom_night"
+
     def handle_mouse_down(self, x: int, y: int) -> dict[str, object] | None:
+        if self._transition_state:
+            return None
+
+        if self._mode == "custom_night":
+            if self._custom_night_exiting:
+                return None
+            action = self._custom_night_menu.handle_mouse_down(x, y)
+            if action and action.get("type") == "back_to_main":
+                self._custom_night_menu.start_exit_fade()
+                self._custom_night_exiting = True
+                return {"type": "custom_night_back"}
+            return action
+
         if self._mode == "main":
             for button_id, _label_bytes, base_x, base_y, text_w, text_h in self._main_button_layout:
                 rect = sdl2.SDL_Rect(
@@ -267,9 +247,12 @@ class MainMenuInterface:
                     self._mode = "night_selection"
                     self._night_selection_menu.active = True
                     return {"type": "open_continue"}
+                elif button_id == "custom_night":
+                    self._start_custom_night_transition()
+                    return {"type": "open_custom_night"}
                 return {"type": "main_button", "button": button_id}
             return None
-        
+
         if self._mode == "night_selection":
             action = self._night_selection_menu.handle_mouse_down(
                 x=x,
@@ -294,6 +277,8 @@ class MainMenuInterface:
         return action
 
     def handle_mouse_motion(self, x: int, _y: int) -> dict[str, object] | None:
+        if self._mode != "options":
+            return None
         return self._options_menu.handle_mouse_motion(
             x=x,
             anchor_dx=self._last_text_anchor_dx,
@@ -301,9 +286,18 @@ class MainMenuInterface:
         )
 
     def handle_mouse_up(self, _x: int, _y: int) -> None:
-        self._options_menu.handle_mouse_up()
+        if self._mode == "options":
+            self._options_menu.handle_mouse_up()
 
     def is_point_over_any_button(self, x: int, y: int) -> bool:
+        if self._transition_state:
+            return False
+
+        if self._mode == "custom_night":
+            if self._custom_night_exiting:
+                return False
+            return self._custom_night_menu.is_point_over_back(x, y)
+
         if self._mode == "main":
             for _button_id, _label_bytes, base_x, base_y, text_w, text_h in self._main_button_layout:
                 left = base_x + self._last_text_anchor_dx
@@ -311,7 +305,7 @@ class MainMenuInterface:
                 if x >= left and x < (left + text_w) and y >= top and y < (top + text_h):
                     return True
             return False
-            
+
         if self._mode == "night_selection":
             return False
 
@@ -322,22 +316,6 @@ class MainMenuInterface:
             anchor_dy=self._last_text_anchor_dy,
         )
 
-    def _render_text(self, renderer: int, font: int, text: bytes, color: sdl2.SDL_Color, x: int, y: int) -> None:
-        surface = sdlttf.TTF_RenderUTF8_Blended(font, text, color)
-        if not surface:
-            return
-
-        texture = sdl2.SDL_CreateTextureFromSurface(renderer, surface)
-        if texture:
-            w = ctypes.c_int(0)
-            h = ctypes.c_int(0)
-            sdlttf.TTF_SizeUTF8(font, text, ctypes.byref(w), ctypes.byref(h))
-            dst = sdl2.SDL_Rect(x, y, w.value, h.value)
-            sdl2.SDL_RenderCopy(renderer, texture, None, dst)
-            sdl2.SDL_DestroyTexture(texture)
-
-        sdl2.SDL_FreeSurface(surface)
-
     def _render_main_buttons(self, renderer: int, anchor_dx: int, anchor_dy: int) -> None:
         mouse_x = ctypes.c_int(0)
         mouse_y = ctypes.c_int(0)
@@ -347,36 +325,22 @@ class MainMenuInterface:
             dst = sdl2.SDL_Rect(base_x + anchor_dx, base_y + anchor_dy, text_w, text_h)
             is_hovered = self._point_in_rect(mouse_x.value, mouse_y.value, dst)
             render_color = self._button_hover_color if is_hovered else self._button_color
-
-            surface = sdlttf.TTF_RenderUTF8_Blended(
-                self._menu_font,
-                label_bytes,
-                render_color,
-            )
-            if not surface:
-                continue
-
-            texture = sdl2.SDL_CreateTextureFromSurface(renderer, surface)
-            if texture:
-                sdl2.SDL_RenderCopy(renderer, texture, None, dst)
-                sdl2.SDL_DestroyTexture(texture)
-
-            sdl2.SDL_FreeSurface(surface)
+            render_text(renderer, self._menu_font, label_bytes, render_color, dst.x, dst.y)
 
     def _render_options_menu(self, renderer: int, anchor_dx: int, anchor_dy: int) -> None:
         self._options_menu.render(
             renderer=renderer,
             anchor_dx=anchor_dx,
             anchor_dy=anchor_dy,
-            render_text=self._render_text,
+            render_text=render_text,
         )
 
     def _render_flicker_overlay(self, renderer: int) -> None:
-        if self._flicker_alpha <= 0:
+        if self._flicker.alpha <= 0:
             return
 
         sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
-        sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, self._flicker_alpha)
+        sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, self._flicker.alpha)
         rect = sdl2.SDL_Rect(0, 0, self.width, self.height)
         sdl2.SDL_RenderFillRect(renderer, rect)
 
@@ -391,11 +355,30 @@ class MainMenuInterface:
         full = sdl2.SDL_Rect(0, 0, self.width, self.height)
         sdl2.SDL_RenderFillRect(renderer, full)
 
+    def _render_transition_fade(self, renderer: int, t: float) -> None:
+        if t <= 0:
+            return
+
+        alpha = int(max(0.0, min(1.0, t)) * 255)
+        sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
+        sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, alpha)
+        rect = sdl2.SDL_Rect(0, 0, self.width, self.height)
+        sdl2.SDL_RenderFillRect(renderer, rect)
+
     def render(self, renderer: int) -> None:
+        if self._mode == "custom_night":
+            self._custom_night_menu.render(renderer)
+            return
+
+        transition_t = 0.0
+        if self._transition_state == "to_custom_night":
+            transition_t = min(1.0, self._transition_elapsed / self._transition_duration)
+
         fit_scale = max(self.width / self.bg_asset.width, self.height / self.bg_asset.height)
         zoom_t = min(self._elapsed / self.startup_zoom_seconds, 1.0)
-        eased_zoom = self._ease_out_cubic(zoom_t)
+        eased_zoom = ease_out_cubic(zoom_t)
         zoom_multiplier = 1.08 - (0.08 * eased_zoom)
+        zoom_multiplier *= 1.0 + (self._transition_zoom * transition_t)
 
         render_scale = fit_scale * self.overscan_scale * zoom_multiplier
         draw_w = int(self.bg_asset.width * render_scale)
@@ -404,10 +387,7 @@ class MainMenuInterface:
         max_x = max(0.0, (draw_w - self.width) / 2.0)
         max_y = max(0.0, (draw_h - self.height) / 2.0)
 
-        parallax_x = -self._parallax_current_nx * max_x * self._parallax_strength
-        parallax_y = -self._parallax_current_ny * max_y * self._parallax_strength
-        parallax_x = max(-max_x, min(max_x, parallax_x))
-        parallax_y = max(-max_y, min(max_y, parallax_y))
+        parallax_x, parallax_y = self._parallax.offset(max_x, max_y)
 
         base_dest_x = int((self.width - draw_w) / 2)
         base_dest_y = int((self.height - draw_h) / 2)
@@ -419,7 +399,6 @@ class MainMenuInterface:
 
         dst = sdl2.SDL_Rect(dest_x, dest_y, draw_w, draw_h)
 
-        # Draw appropriate background
         current_bg = self.continue_bg_asset if self._mode == "night_selection" else self.bg_asset
         sdl2.SDL_RenderCopy(renderer, current_bg.texture, None, dst)
 
@@ -429,7 +408,8 @@ class MainMenuInterface:
         self._last_text_anchor_dy = text_anchor_dy
 
         if self._mode == "main":
-            self._render_main_buttons(renderer, text_anchor_dx, text_anchor_dy)
+            if transition_t < self._transition_hide_buttons_t:
+                self._render_main_buttons(renderer, text_anchor_dx, text_anchor_dy)
         elif self._mode == "night_selection":
             self._night_selection_menu.render(renderer, text_anchor_dx, text_anchor_dy)
         else:
@@ -437,6 +417,7 @@ class MainMenuInterface:
 
         self._render_flicker_overlay(renderer)
         self._render_startup_fade(renderer)
+        self._render_transition_fade(renderer, transition_t)
 
     def shutdown(self) -> None:
         if self._menu_font:
@@ -445,3 +426,4 @@ class MainMenuInterface:
         if hasattr(self, "_back_font") and self._back_font:
             sdlttf.TTF_CloseFont(self._back_font)
             self._back_font = None
+        self._custom_night_menu.shutdown()

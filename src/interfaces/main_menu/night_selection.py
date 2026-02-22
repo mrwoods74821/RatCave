@@ -1,10 +1,16 @@
 from __future__ import annotations
 
 import ctypes
-import sdl2
-from src.interfaces.common.asset_loader import TextureAsset
 
-class NightSelectionMenu:
+import sdl2
+import sdl2.sdlttf as sdlttf
+
+from src.interfaces.common.assets.asset_loader import TextureAsset
+from src.interfaces.common.base_interface import BaseInterface
+from src.interfaces.common.text_renderer import render_text
+
+
+class NightSelectionMenu(BaseInterface):
     def __init__(
         self,
         width: int,
@@ -66,23 +72,20 @@ class NightSelectionMenu:
         text_bytes = text.encode("utf-8")
         w = ctypes.c_int(0)
         h = ctypes.c_int(0)
-        import sdl2.sdlttf as sdlttf
         sdlttf.TTF_SizeUTF8(self._nav_font, text_bytes, ctypes.byref(w), ctypes.byref(h))
 
         rect = sdl2.SDL_Rect(x + anchor_dx, y + anchor_dy, w.value, h.value)
         self._last_nav_rects[nav_id] = rect
 
-        is_hovered = (mouse_x.value >= rect.x and mouse_x.value < (rect.x + rect.w) and
-                      mouse_y.value >= rect.y and mouse_y.value < (rect.y + rect.h))
+        is_hovered = (
+            mouse_x.value >= rect.x
+            and mouse_x.value < (rect.x + rect.w)
+            and mouse_y.value >= rect.y
+            and mouse_y.value < (rect.y + rect.h)
+        )
         color = self._button_hover_color if is_hovered else self._button_color
 
-        surface = sdlttf.TTF_RenderUTF8_Blended(self._nav_font, text_bytes, color)
-        if surface:
-            texture = sdl2.SDL_CreateTextureFromSurface(renderer, surface)
-            if texture:
-                sdl2.SDL_RenderCopy(renderer, texture, None, rect)
-                sdl2.SDL_DestroyTexture(texture)
-            sdl2.SDL_FreeSurface(surface)
+        render_text(renderer, self._nav_font, text_bytes, color, rect.x, rect.y)
 
     def render(self, renderer: int, anchor_dx: int, anchor_dy: int) -> None:
         if not self.active:

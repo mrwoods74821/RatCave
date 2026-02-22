@@ -5,10 +5,11 @@ from pathlib import Path
 
 import sdl2
 
-from src.interfaces.common.asset_loader import AssetLoader
+from src.interfaces.common.assets.asset_loader import AssetLoader
+from src.interfaces.common.base_interface import BaseInterface
 
 
-class WarningScreenInterface:
+class WarningScreenInterface(BaseInterface):
     def __init__(self, renderer: int, window_w: int, window_h: int, loader: AssetLoader, warning_path: Path) -> None:
         self.renderer = renderer
         self.window_w = window_w

@@ -31,6 +31,16 @@ class AudioManager:
         if self._music:
             sdlmixer.Mix_PlayMusic(self._music, loops)
 
+    def play_music_fade(self, ms: int, loops: int = -1) -> None:
+        if self._music:
+            sdlmixer.Mix_FadeInMusic(self._music, loops, max(0, ms))
+
+    def fade_out_music(self, ms: int) -> None:
+        sdlmixer.Mix_FadeOutMusic(max(0, ms))
+
+    def is_music_playing(self) -> bool:
+        return sdlmixer.Mix_PlayingMusic() == 1
+
     def stop_music(self) -> None:
         sdlmixer.Mix_HaltMusic()
         if self._music:
