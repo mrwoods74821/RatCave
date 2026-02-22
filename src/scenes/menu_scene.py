@@ -1,3 +1,4 @@
+<<<<<<< HEAD
 ﻿from __future__ import annotations
 
 import random
@@ -22,6 +23,9 @@ from src.interfaces.main_menu.screen import MainMenuInterface
 =======
 
 >>>>>>> parent of ab4842a (More organization)
+=======
+﻿from src.systems.transition_manager import TransitionManager
+>>>>>>> parent of 5c525bd (Inputs restored)
 
 class MenuScene(BaseScene):
     def __init__(self, manager: SceneManager, renderer: int, window: int, project_root: Path) -> None:
