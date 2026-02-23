@@ -104,10 +104,10 @@ class NightSelectionMenu(BaseInterface):
         if not self.active:
             return
 
-        # Target button height (reduced from 9% to 8% of screen height)
-        btn_h = int(self.height * 0.08)
-        start_y = int(self.height * 0.26)
-        page_offset = -int(self.height * 0.01)
+        # Target button height (slightly larger and centered vertically)
+        btn_h = int(self.height * 0.1)
+        start_y = int((self.height - btn_h) * 0.5)
+        page_offset = 0
 
         mouse_x = ctypes.c_int(0)
         mouse_y = ctypes.c_int(0)
