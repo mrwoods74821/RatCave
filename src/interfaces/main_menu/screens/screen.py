@@ -59,6 +59,12 @@ class MainMenuInterface(BaseInterface):
         self._transition_hide_buttons_t = 0.86
         self._custom_night_exiting = False
 
+        self._main_buttons_visibility = 0.0
+        self._main_buttons_fade_seconds = 0.2
+        self._main_buttons_offset = int(self.height * 0.02)
+        self._main_buttons_draw_offset = 0
+        self._main_buttons_intro_done = False
+
         self._main_buttons = [
             ("new_game", "New Game"),
             ("continue", "Continue"),
@@ -146,6 +152,7 @@ class MainMenuInterface(BaseInterface):
     def set_view_size(self, width: int, height: int) -> None:
         self.width = max(1, width)
         self.height = max(1, height)
+        self._main_buttons_offset = int(self.height * 0.02)
 
         if self._menu_font:
             sdlttf.TTF_CloseFont(self._menu_font)
@@ -180,6 +187,41 @@ class MainMenuInterface(BaseInterface):
         self._transition_state = "to_custom_night"
         self._transition_elapsed = 0.0
 
+    def _should_show_main_buttons(self) -> bool:
+        zoom_t = min(self._elapsed / max(0.001, self.startup_zoom_seconds), 1.0)
+        return zoom_t >= 1.0
+
+    def _update_main_button_visibility(self, dt: float) -> None:
+        if self._transition_state == "to_custom_night":
+            target = 0.0
+        elif not self._main_buttons_intro_done:
+            if self._mode != "main":
+                target = 0.0
+            else:
+                target = 1.0 if self._should_show_main_buttons() else 0.0
+        else:
+            if self._mode == "main":
+                self._main_buttons_visibility = 1.0
+                self._main_buttons_draw_offset = 0
+            return
+
+        step = dt / max(0.001, self._main_buttons_fade_seconds)
+        if target > self._main_buttons_visibility:
+            self._main_buttons_visibility = min(1.0, self._main_buttons_visibility + step)
+        else:
+            self._main_buttons_visibility = max(0.0, self._main_buttons_visibility - step)
+
+        eased = ease_out_cubic(self._main_buttons_visibility)
+        self._main_buttons_draw_offset = int((1.0 - eased) * self._main_buttons_offset)
+
+        if (
+            not self._main_buttons_intro_done
+            and self._mode == "main"
+            and target >= 1.0
+            and self._main_buttons_visibility >= 1.0
+        ):
+            self._main_buttons_intro_done = True
+
     def update(self, dt: float) -> None:
         self._elapsed += dt
         self._flicker.update(dt)
@@ -201,6 +243,8 @@ class MainMenuInterface(BaseInterface):
                 self._mode = "main"
         elif self._mode == "options":
             self._options_menu.update(dt)
+
+        self._update_main_button_visibility(dt)
 
     def _point_in_rect(self, x: int, y: int, rect: sdl2.SDL_Rect) -> bool:
         return x >= rect.x and x < (rect.x + rect.w) and y >= rect.y and y < (rect.y + rect.h)
@@ -232,10 +276,12 @@ class MainMenuInterface(BaseInterface):
             return action
 
         if self._mode == "main":
+            if self._main_buttons_visibility <= 0.0:
+                return None
             for button_id, _label_bytes, base_x, base_y, text_w, text_h in self._main_button_layout:
                 rect = sdl2.SDL_Rect(
                     base_x + self._last_text_anchor_dx,
-                    base_y + self._last_text_anchor_dy,
+                    base_y + self._last_text_anchor_dy + self._main_buttons_draw_offset,
                     text_w,
                     text_h,
                 )
@@ -300,9 +346,11 @@ class MainMenuInterface(BaseInterface):
             return self._custom_night_menu.is_point_over_back(x, y)
 
         if self._mode == "main":
+            if self._main_buttons_visibility <= 0.0:
+                return False
             for _button_id, _label_bytes, base_x, base_y, text_w, text_h in self._main_button_layout:
                 left = base_x + self._last_text_anchor_dx
-                top = base_y + self._last_text_anchor_dy
+                top = base_y + self._last_text_anchor_dy + self._main_buttons_draw_offset
                 if x >= left and x < (left + text_w) and y >= top and y < (top + text_h):
                     return True
             return False
@@ -318,15 +366,23 @@ class MainMenuInterface(BaseInterface):
         )
 
     def _render_main_buttons(self, renderer: int, anchor_dx: int, anchor_dy: int) -> None:
+        visibility = self._main_buttons_visibility
+        if visibility <= 0.0:
+            return
+
+        eased = ease_out_cubic(visibility)
+        alpha = int(255 * eased)
+        offset_y = self._main_buttons_draw_offset
+
         mouse_x = ctypes.c_int(0)
         mouse_y = ctypes.c_int(0)
         sdl2.SDL_GetMouseState(ctypes.byref(mouse_x), ctypes.byref(mouse_y))
 
         for _button_id, label_bytes, base_x, base_y, text_w, text_h in self._main_button_layout:
-            dst = sdl2.SDL_Rect(base_x + anchor_dx, base_y + anchor_dy, text_w, text_h)
+            dst = sdl2.SDL_Rect(base_x + anchor_dx, base_y + anchor_dy + offset_y, text_w, text_h)
             is_hovered = self._point_in_rect(mouse_x.value, mouse_y.value, dst)
 
-            if is_hovered:
+            if is_hovered and alpha > 0:
                 pad = max(4, int(self.height * 0.006))
                 bg_rect = sdl2.SDL_Rect(
                     dst.x - pad,
@@ -335,10 +391,11 @@ class MainMenuInterface(BaseInterface):
                     dst.h + (pad * 2),
                 )
                 sdl2.SDL_SetRenderDrawBlendMode(renderer, sdl2.SDL_BLENDMODE_BLEND)
-                sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+                sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, alpha)
                 sdl2.SDL_RenderFillRect(renderer, bg_rect)
 
-            render_color = self._button_hover_color if is_hovered else self._button_color
+            base_color = self._button_hover_color if is_hovered else self._button_color
+            render_color = sdl2.SDL_Color(base_color.r, base_color.g, base_color.b, alpha)
             render_text(renderer, self._menu_font, label_bytes, render_color, dst.x, dst.y)
 
     def _render_options_menu(self, renderer: int, anchor_dx: int, anchor_dy: int) -> None:
@@ -422,7 +479,7 @@ class MainMenuInterface(BaseInterface):
         self._last_text_anchor_dy = text_anchor_dy
 
         if self._mode == "main":
-            if transition_t < self._transition_hide_buttons_t:
+            if self._main_buttons_visibility > 0.0:
                 self._render_main_buttons(renderer, text_anchor_dx, text_anchor_dy)
         elif self._mode == "night_selection":
             self._night_selection_menu.render(renderer, text_anchor_dx, text_anchor_dy)
