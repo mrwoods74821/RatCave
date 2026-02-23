@@ -1,4 +1,4 @@
-﻿from src.core.scene_manager import BaseScene
+﻿from src.scenes.base import BaseScene
 
 
 class BootScene(BaseScene):

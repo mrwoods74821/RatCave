@@ -2,25 +2,7 @@
 
 from typing import Dict, Optional
 
-
-class BaseScene:
-    def __init__(self, manager: SceneManager) -> None:
-        self.manager = manager
-
-    def enter(self) -> None:
-        pass
-
-    def exit(self) -> None:
-        pass
-
-    def handle_event(self, event: any) -> None:
-        pass
-
-    def update(self, dt: float) -> None:
-        pass
-
-    def render(self) -> None:
-        pass
+from src.scenes.base import BaseScene
 
 
 class SceneManager:
