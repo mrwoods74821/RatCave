@@ -10,11 +10,11 @@ import sdl2.sdlttf as sdlttf
 from src.interfaces.common.assets.asset_loader import TextureAsset
 from src.interfaces.common.base_interface import BaseInterface
 from src.interfaces.common.text_renderer import render_text
-from src.interfaces.main_menu.custom_night import CustomNightAssets, CustomNightMenu
-from src.interfaces.main_menu.effects import FlickerEffect, ParallaxEffect, ease_out_cubic
-from src.interfaces.main_menu.layout import build_main_button_layout, get_scaled_font_size
-from src.interfaces.main_menu.options import MainMenuOptionsMenu
-from src.interfaces.main_menu.night_selection import NightSelectionMenu
+from src.interfaces.main_menu.screens.custom_night import CustomNightAssets, CustomNightMenu
+from src.interfaces.main_menu.screens.night_selection import NightSelectionMenu
+from src.interfaces.main_menu.screens.options import MainMenuOptionsMenu
+from src.interfaces.main_menu.ui.effects import FlickerEffect, ParallaxEffect, ease_out_cubic
+from src.interfaces.main_menu.ui.layout import build_main_button_layout, get_scaled_font_size
 
 
 class MainMenuInterface(BaseInterface):

@@ -1,6 +1,6 @@
 from src.interfaces.common.assets.asset_loader import AssetLoader, TextureAsset
 from src.interfaces.common.assets.asset_paths import InterfaceAssetPaths, get_interface_asset_paths
-from src.interfaces.common.assets.paths import (
+from src.assets.paths import (
     CustomNightInterfacePaths,
     LoadingInterfacePaths,
     MenuAudioPaths,

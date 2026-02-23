@@ -43,6 +43,7 @@ class AssetLoader:
             raise RuntimeError(f"Failed to create texture for: {path}")
 
         sdl2.SDL_SetTextureBlendMode(texture, sdl2.SDL_BLENDMODE_BLEND)
+        sdl2.SDL_SetTextureScaleMode(texture, sdl2.SDL_ScaleModeLinear)
 
         width = ctypes.c_int(0)
         height = ctypes.c_int(0)

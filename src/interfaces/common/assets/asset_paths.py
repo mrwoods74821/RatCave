@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
-from src.interfaces.common.assets.paths import (
+from src.assets.paths import (
     CustomNightInterfacePaths,
     LoadingInterfacePaths,
     MenuAudioPaths,

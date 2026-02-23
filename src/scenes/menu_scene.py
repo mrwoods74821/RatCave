@@ -11,7 +11,7 @@ from src.scenes.menu.assets import load_menu_assets
 from src.scenes.menu.audio import MenuAudioController
 from src.interfaces.common.assets.asset_loader import AssetLoader
 from src.interfaces.common.assets.asset_paths import get_interface_asset_paths
-from src.interfaces.main_menu.screen import MainMenuInterface
+from src.interfaces.main_menu.screens.screen import MainMenuInterface
 
 if TYPE_CHECKING:
     from src.core.scene_manager import SceneManager

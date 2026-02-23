@@ -121,7 +121,6 @@ class CustomNightMenu(BaseInterface):
     def start_exit_fade(self) -> None:
         self._exit_fade_active = True
         self._exit_fade_done = False
-        self._reset_levels()
 
     def exit_fade_complete(self) -> bool:
         return self._exit_fade_active and self._exit_fade_done
@@ -133,6 +132,7 @@ class CustomNightMenu(BaseInterface):
                 self._fade_alpha = min(255, int(self._fade_alpha + self._fade_speed * dt))
             if self._fade_alpha >= 255:
                 self._exit_fade_done = True
+                self._reset_levels()
             return
 
         if self._fade_alpha > 0:
