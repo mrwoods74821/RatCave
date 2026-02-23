@@ -31,6 +31,7 @@ class MainMenuInterface(BaseInterface):
         custom_night_assets: list[list[TextureAsset]],
         custom_night_video: Path,
         initial_volume: float = 0.7,
+        initial_fullscreen: bool = False,
     ) -> None:
         self.renderer = renderer
         self.width = width
@@ -98,6 +99,7 @@ class MainMenuInterface(BaseInterface):
             slider_knob_color=self._slider_knob_color,
             slider_knob_asset=self._options_slider_asset,
             initial_volume=initial_volume,
+            initial_fullscreen=initial_fullscreen,
         )
 
         self._night_selection_menu = NightSelectionMenu(

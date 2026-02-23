@@ -66,6 +66,7 @@ class MenuScene(BaseScene):
             custom_night_assets=self.custom_night_assets,
             custom_night_video=self.paths.custom_night.custom_night_video,
             initial_volume=self.manager.game.audio.master_volume,
+            initial_fullscreen=self.manager.game.fullscreen_enabled,
         )
         self._last_menu_mode = self.menu_interface.get_mode()
 

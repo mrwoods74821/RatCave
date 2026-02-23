@@ -22,7 +22,8 @@ class Game:
         self.running = False
         self.window = None
         self.renderer = None
-        
+        self.fullscreen_enabled = True
+
         self.scene_manager = SceneManager()
         self.scene_manager.game = self  # Give manager a reference to game
         self.audio = AudioManager()
@@ -59,12 +60,15 @@ class Game:
             raise RuntimeError("Failed to create SDL window.")
 
         sdl2.SDL_SetWindowBordered(self.window, sdl2.SDL_TRUE)
+        if self.fullscreen_enabled:
+            self.apply_fullscreen()
 
         self.renderer = sdl2.SDL_CreateRenderer(self.window, -1, sdl2.SDL_RENDERER_ACCELERATED)
         if not self.renderer:
             raise RuntimeError("Failed to create SDL renderer.")
 
     def apply_fullscreen(self) -> None:
+        self.fullscreen_enabled = True
         if sdl2.SDL_SetWindowFullscreen(self.window, sdl2.SDL_WINDOW_FULLSCREEN_DESKTOP) == 0:
             import ctypes
             w = ctypes.c_int(0)
@@ -74,6 +78,7 @@ class Game:
             self.height = max(1, h.value)
 
     def apply_windowed(self) -> None:
+        self.fullscreen_enabled = False
         sdl2.SDL_SetWindowFullscreen(self.window, 0)
         sdl2.SDL_SetWindowBordered(self.window, sdl2.SDL_TRUE)
         sdl2.SDL_SetWindowSize(self.window, SCREEN_WIDTH, SCREEN_HEIGHT)

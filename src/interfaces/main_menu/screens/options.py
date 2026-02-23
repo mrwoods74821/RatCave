@@ -22,6 +22,7 @@ class MainMenuOptionsMenu(BaseInterface):
         slider_knob_color: sdl2.SDL_Color,
         slider_knob_asset: TextureAsset,
         initial_volume: float = 0.7,
+        initial_fullscreen: bool = False,
     ) -> None:
         self.width = max(1, width)
         self.height = max(1, height)
@@ -43,7 +44,7 @@ class MainMenuOptionsMenu(BaseInterface):
         self._safe_left = 0
         self._safe_right = self.width
 
-        self.fullscreen_enabled = False
+        self.fullscreen_enabled = bool(initial_fullscreen)
 
         self.volume = max(0.0, min(1.0, initial_volume))
         self.volume_dragging = False
