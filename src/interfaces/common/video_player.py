@@ -89,6 +89,17 @@ class VideoTexturePlayer:
             self._time_accumulator -= self._frame_time
             self._read_next_frame()
 
+    def get_frame_size(self) -> tuple[int, int]:
+        return self._frame_width, self._frame_height
+
+    def render_to_rect(self, renderer: int, dest: sdl2.SDL_Rect) -> None:
+        if not self._texture or self._frame_width <= 0 or self._frame_height <= 0:
+            sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)
+            sdl2.SDL_RenderFillRect(renderer, dest)
+            return
+
+        sdl2.SDL_RenderCopy(renderer, self._texture, None, dest)
+
     def render(self, renderer: int, width: int, height: int) -> None:
         if not self._texture or self._frame_width <= 0 or self._frame_height <= 0:
             sdl2.SDL_SetRenderDrawColor(renderer, 0, 0, 0, 255)

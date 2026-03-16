@@ -52,6 +52,11 @@ class MenuScene(BaseScene):
         )
         self.night_button_assets = assets.night_button_assets
         self.custom_night_assets = assets.custom_night_assets
+        self.extras_ricky_frames = assets.extras_ricky_frames
+        self.extras_jolly_frames = assets.extras_jolly_frames
+        self.extras_carry_frames = assets.extras_carry_frames
+        self.extras_sally_frames = assets.extras_sally_frames
+        self.extras_layla_frames = assets.extras_layla_frames
 
     def _initialize_ui(self) -> None:
         self.menu_interface = MainMenuInterface(
@@ -65,6 +70,13 @@ class MenuScene(BaseScene):
             options_slider_asset=self.asset_loader.get("options_slider"),
             custom_night_assets=self.custom_night_assets,
             custom_night_video=self.paths.custom_night.custom_night_video,
+            extras_video=self.paths.extras.extras_menu_video,
+            extras_ricky_frames=self.extras_ricky_frames,
+            extras_jolly_frames=self.extras_jolly_frames,
+            extras_carry_frames=self.extras_carry_frames,
+            extras_sally_frames=self.extras_sally_frames,
+            extras_layla_frames=self.extras_layla_frames,
+            jumpscare_videos=list(self.paths.extras.jumpscare_videos),
             initial_volume=self.manager.game.audio.master_volume,
             initial_fullscreen=self.manager.game.fullscreen_enabled,
         )
@@ -118,6 +130,10 @@ class MenuScene(BaseScene):
             "nav_click": self._on_ui_nav,
             "open_custom_night": self._on_custom_night_open,
             "custom_night_back": self._on_custom_night_back,
+            "open_extras": self._on_extras_open,
+            "extras_back": self._on_extras_back,
+            "open_jumpscares": self._on_ui_nav,
+            "jumpscares_back": self._on_ui_nav,
             "volume_changed": self._on_volume_changed,
             "quit_game": self._on_quit,
         }
@@ -146,6 +162,13 @@ class MenuScene(BaseScene):
 
     def _on_custom_night_back(self, _action: dict) -> None:
         self._returning_from_custom_night = True
+        self.menu_audio.start_music_transition(self.paths.audio.menu_music)
+
+    def _on_extras_open(self, _action: dict) -> None:
+        self._on_ui_nav(_action)
+        self.menu_audio.fade_out_current()
+
+    def _on_extras_back(self, _action: dict) -> None:
         self.menu_audio.start_music_transition(self.paths.audio.menu_music)
 
     def _on_volume_changed(self, action: dict) -> None:

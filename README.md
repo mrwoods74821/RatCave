@@ -571,16 +571,16 @@ RatCave/
 
 ## 12) QA Checklist (Feature Complete Criteria)
 
-- [ ] Main menu buttons appear in exact required order.
-- [ ] Continue opens Night Selection with correct unlocked choices.
+- [x] Main menu buttons appear in exact required order.
+- [x] Continue opens Night Selection with correct unlocked choices.
 - [ ] New Game triggers fade + dying-light flicker before loading sequence.
 - [ ] `morn.png` appears first, then fades to `dark.png`, then to black.
 - [ ] Extras locked before Night 5 completion.
 - [ ] Night 6 unlocks immediately after Night 5 clear.
-- [ ] Custom Night unlocks immediately after Night 6 clear.
-- [ ] Custom Night portraits react to AI value changes.
+- [x] Custom Night unlocks immediately after Night 6 clear.
+- [x] Custom Night portraits react to AI value changes.
 - [ ] Dust/flicker/parallax all active on main menu.
-- [ ] Parallax never reveals image edges.
+- [x] Parallax never reveals image edges.
 - [ ] Night start plays building-entry sound cue.
 - [ ] Night 1 freeroam supports point-and-click area navigation.
 - [ ] Night 1 blocks roaming enemies before office phase.
@@ -597,7 +597,7 @@ RatCave/
 - [ ] Main menu star unlocks at 100 tokens after all mini-games are unlocked.
 - [ ] Computer download task file count increases each night.
 - [ ] Freeze events require manual reactivation and crash if ignored too long.
-- [ ] Night activity lineup matches canonical schedule (N1 Carry, N2 Ricky+Carry, N3 Mascot, N4 Sally+Layla+Jolly+Carry, N5 MALIGN, N6 Custom Night).
+- [ ] Night activity lineup matches canonical schedule (N1 Carry, N2 Ricky+Carry, N3 Mascot, N4 Sally+Layla+Jolly+Carry, N5 MALIGN, N6 All, N7 Custom Night).
 
 ---
 

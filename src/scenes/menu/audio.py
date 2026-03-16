@@ -44,6 +44,12 @@ class MenuAudioController:
             self.music_started = True
             self._current_music_path = path
 
+    def fade_out_current(self) -> None:
+        if self._audio.is_music_playing():
+            self._audio.fade_out_music(int(self._fade_seconds * 1000))
+        self._pending_music_path = None
+        self._pending_music_timer = 0.0
+
     def update_transition(self, dt: float) -> None:
         if self._pending_music_path is None:
             return
@@ -62,6 +68,8 @@ class MenuAudioController:
     def sync_menu_mode_music(self, menu_interface) -> bool:
         current_mode = menu_interface.get_mode()
         if self._pending_music_path is not None:
+            if current_mode == "jumpscares":
+                self.fade_out_current()
             self._last_menu_mode = current_mode
             return False
 
@@ -73,9 +81,31 @@ class MenuAudioController:
             self._last_menu_mode = current_mode
             return False
 
-        if current_mode == "custom_night":
+        if menu_interface.is_transitioning_to_extras():
+            self._last_menu_mode = current_mode
+            return False
+
+        if menu_interface.is_extras_exiting():
+            self._last_menu_mode = current_mode
+            return False
+
+        if menu_interface.is_transitioning_to_jumpscares():
+            self._last_menu_mode = current_mode
+            return False
+
+        if current_mode == "jumpscares":
+            if self._audio.is_music_playing():
+                self.fade_out_current()
+            self.music_started = False
+        elif current_mode == "custom_night":
             if self._current_music_path != self._paths.audio.custom_night_music or not self._audio.is_music_playing():
                 self.start_music_transition(self._paths.audio.custom_night_music)
+        elif current_mode == "extras":
+            if not menu_interface.is_extras_fade_in_complete():
+                self._last_menu_mode = current_mode
+                return False
+            if self._current_music_path != self._paths.audio.extras_music or not self._audio.is_music_playing():
+                self.start_music_transition(self._paths.audio.extras_music)
         else:
             if self._current_music_path != self._paths.audio.menu_music or not self._audio.is_music_playing():
                 self.start_music_transition(self._paths.audio.menu_music)

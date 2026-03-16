@@ -11,6 +11,8 @@ from src.interfaces.common.assets.asset_loader import TextureAsset
 from src.interfaces.common.base_interface import BaseInterface
 from src.interfaces.common.text_renderer import render_text
 from src.interfaces.main_menu.screens.custom_night import CustomNightAssets, CustomNightMenu
+from src.interfaces.main_menu.screens.extras_menu import ExtrasMenu
+from src.interfaces.main_menu.screens.jumpscares_menu import JumpscaresMenu
 from src.interfaces.main_menu.screens.night_selection import NightSelectionMenu
 from src.interfaces.main_menu.screens.options import MainMenuOptionsMenu
 from src.interfaces.main_menu.ui.effects import FlickerEffect, ParallaxEffect, ease_out_cubic
@@ -30,6 +32,13 @@ class MainMenuInterface(BaseInterface):
         options_slider_asset: TextureAsset,
         custom_night_assets: list[list[TextureAsset]],
         custom_night_video: Path,
+        extras_video: Path,
+        extras_ricky_frames: list[TextureAsset],
+        extras_jolly_frames: list[TextureAsset],
+        extras_carry_frames: list[TextureAsset],
+        extras_sally_frames: list[TextureAsset],
+        extras_layla_frames: list[TextureAsset],
+        jumpscare_videos: list[Path],
         initial_volume: float = 0.7,
         initial_fullscreen: bool = False,
     ) -> None:
@@ -59,6 +68,8 @@ class MainMenuInterface(BaseInterface):
         self._transition_zoom = 0.08
         self._transition_hide_buttons_t = 0.86
         self._custom_night_exiting = False
+        self._extras_exiting = False
+        self._jumpscares_exiting = False
 
         self._main_buttons_visibility = 0.0
         self._main_buttons_fade_seconds = 0.2
@@ -128,7 +139,24 @@ class MainMenuInterface(BaseInterface):
             assets=custom_assets,
             back_font=self._custom_night_back_font,
         )
-
+        self._extras_menu = ExtrasMenu(
+            renderer=self.renderer,
+            width=self.width,
+            height=self.height,
+            video_path=extras_video,
+            ricky_frames=extras_ricky_frames,
+            jolly_frames=extras_jolly_frames,
+            carry_frames=extras_carry_frames,
+            sally_frames=extras_sally_frames,
+            layla_frames=extras_layla_frames,
+        )
+        self._jumpscares_menu = JumpscaresMenu(
+            renderer=self.renderer,
+            width=self.width,
+            height=self.height,
+            video_paths=list(jumpscare_videos),
+            back_font=self._back_font,
+        )
         self._rebuild_layouts()
 
     def _get_scaled_font_size(self) -> int:
@@ -172,8 +200,11 @@ class MainMenuInterface(BaseInterface):
         self._options_menu.set_view_size(self.width, self.height)
         self._night_selection_menu.set_view_size(self.width, self.height)
         self._night_selection_menu.update_fonts(self._back_font)
-        self._custom_night_menu.set_view_size(self.width, self.height)
         self._custom_night_menu.update_font(self._custom_night_back_font)
+        self._custom_night_menu.set_view_size(self.width, self.height)
+        self._extras_menu.set_view_size(self.width, self.height)
+        self._jumpscares_menu.update_font(self._back_font)
+        self._jumpscares_menu.set_view_size(self.width, self.height)
 
     def _rebuild_layouts(self) -> None:
         self._main_button_layout = build_main_button_layout(
@@ -189,12 +220,18 @@ class MainMenuInterface(BaseInterface):
         self._transition_state = "to_custom_night"
         self._transition_elapsed = 0.0
 
+    def _start_extras_transition(self) -> None:
+        if self._transition_state or self._mode != "main":
+            return
+        self._transition_state = "to_extras"
+        self._transition_elapsed = 0.0
+
     def _should_show_main_buttons(self) -> bool:
         zoom_t = min(self._elapsed / max(0.001, self.startup_zoom_seconds), 1.0)
         return zoom_t >= 1.0
 
     def _update_main_button_visibility(self, dt: float) -> None:
-        if self._transition_state == "to_custom_night":
+        if self._transition_state in ("to_custom_night", "to_extras"):
             target = 0.0
         elif not self._main_buttons_intro_done:
             if self._mode != "main":
@@ -229,20 +266,65 @@ class MainMenuInterface(BaseInterface):
         self._flicker.update(dt)
         self._parallax.update(dt, self.width, self.height)
 
-        if self._transition_state == "to_custom_night":
+        if self._transition_state in (
+            "to_custom_night",
+            "to_extras",
+            "from_extras",
+            "from_custom_night",
+            "to_jumpscares",
+            "from_jumpscares",
+        ):
             self._transition_elapsed += dt
             if self._transition_elapsed >= self._transition_duration:
                 self._transition_elapsed = self._transition_duration
-                self._transition_state = None
-                self._mode = "custom_night"
-                self._custom_night_exiting = False
-                self._custom_night_menu.reset_fade()
+                if self._transition_state == "to_custom_night":
+                    self._transition_state = None
+                    self._mode = "custom_night"
+                    self._custom_night_exiting = False
+                    self._custom_night_menu.reset_fade()
+                elif self._transition_state == "to_extras":
+                    self._transition_state = None
+                    self._mode = "extras"
+                    self._extras_exiting = False
+                    self._extras_menu.reset_fade()
+                elif self._transition_state == "to_jumpscares":
+                    self._transition_state = None
+                    self._mode = "jumpscares"
+                    self._jumpscares_exiting = False
+                    self._jumpscares_menu.reset_fade()
+                else:
+                    self._transition_state = None
 
         if self._mode == "custom_night":
             self._custom_night_menu.update(dt)
             if self._custom_night_exiting and self._custom_night_menu.exit_fade_complete():
                 self._custom_night_exiting = False
                 self._mode = "main"
+                self._transition_state = "from_custom_night"
+                self._transition_elapsed = 0.0
+                self._main_buttons_visibility = 1.0
+                self._main_buttons_draw_offset = 0
+                self._main_buttons_intro_done = True
+        elif self._mode == "extras":
+            self._extras_menu.update(dt)
+            if self._extras_exiting and self._extras_menu.exit_fade_complete():
+                self._extras_exiting = False
+                self._mode = "main"
+                self._transition_state = "from_extras"
+                self._transition_elapsed = 0.0
+                self._main_buttons_visibility = 1.0
+                self._main_buttons_draw_offset = 0
+                self._main_buttons_intro_done = True
+        elif self._mode == "jumpscares":
+            self._jumpscares_menu.update(dt)
+            if self._jumpscares_exiting and self._jumpscares_menu.exit_fade_complete():
+                self._jumpscares_exiting = False
+                self._mode = "extras"
+                self._transition_state = "from_jumpscares"
+                self._transition_elapsed = 0.0
+                self._main_buttons_visibility = 1.0
+                self._main_buttons_draw_offset = 0
+                self._main_buttons_intro_done = True
         elif self._mode == "options":
             self._options_menu.update(dt)
 
@@ -263,6 +345,21 @@ class MainMenuInterface(BaseInterface):
     def is_transitioning_to_custom_night(self) -> bool:
         return self._transition_state == "to_custom_night"
 
+    def is_extras_exiting(self) -> bool:
+        return self._extras_exiting
+
+    def is_transitioning_to_extras(self) -> bool:
+        return self._transition_state == "to_extras"
+
+    def is_transitioning_to_jumpscares(self) -> bool:
+        return self._transition_state == "to_jumpscares"
+
+    def is_extras_fade_in_complete(self) -> bool:
+        return self._mode == "extras" and self._extras_menu.fade_in_complete()
+
+    def is_jumpscares_fade_in_complete(self) -> bool:
+        return self._mode == "jumpscares" and self._jumpscares_menu.fade_in_complete()
+
     def handle_mouse_down(self, x: int, y: int) -> dict[str, object] | None:
         if self._transition_state:
             return None
@@ -275,6 +372,30 @@ class MainMenuInterface(BaseInterface):
                 self._custom_night_menu.start_exit_fade()
                 self._custom_night_exiting = True
                 return {"type": "custom_night_back"}
+            return action
+
+        if self._mode == "extras":
+            if self._extras_exiting:
+                return None
+            action = self._extras_menu.handle_mouse_down(x, y)
+            if action and action.get("type") == "back_to_main":
+                self._extras_menu.start_exit_fade()
+                self._extras_exiting = True
+                return {"type": "extras_back"}
+            if action and action.get("type") == "extras_select" and action.get("button") == "jumpscares":
+                self._transition_state = "to_jumpscares"
+                self._transition_elapsed = 0.0
+                return {"type": "open_jumpscares"}
+            return action
+
+        if self._mode == "jumpscares":
+            if self._jumpscares_exiting:
+                return None
+            action = self._jumpscares_menu.handle_mouse_down(x, y)
+            if action and action.get("type") == "back_to_extras":
+                self._jumpscares_menu.start_exit_fade()
+                self._jumpscares_exiting = True
+                return {"type": "jumpscares_back"}
             return action
 
         if self._mode == "main":
@@ -296,6 +417,9 @@ class MainMenuInterface(BaseInterface):
                     self._mode = "night_selection"
                     self._night_selection_menu.active = True
                     return {"type": "open_continue"}
+                elif button_id == "extras":
+                    self._start_extras_transition()
+                    return {"type": "open_extras"}
                 elif button_id == "custom_night":
                     self._start_custom_night_transition()
                     return {"type": "open_custom_night"}
@@ -346,6 +470,16 @@ class MainMenuInterface(BaseInterface):
             if self._custom_night_exiting:
                 return False
             return self._custom_night_menu.is_point_over_back(x, y)
+
+        if self._mode == "extras":
+            if self._extras_exiting:
+                return False
+            return self._extras_menu.is_point_over_any_button(x, y)
+
+        if self._mode == "jumpscares":
+            if self._jumpscares_exiting:
+                return False
+            return self._jumpscares_menu.is_point_over_any_button(x, y)
 
         if self._mode == "main":
             if self._main_buttons_visibility <= 0.0:
@@ -439,19 +573,34 @@ class MainMenuInterface(BaseInterface):
         sdl2.SDL_RenderFillRect(renderer, rect)
 
     def render(self, renderer: int) -> None:
+        if self._mode == "extras":
+            self._extras_menu.render(renderer)
+            return
+        if self._mode == "jumpscares":
+            self._jumpscares_menu.render(renderer)
+            return
         if self._mode == "custom_night":
             self._custom_night_menu.render(renderer)
             return
 
         transition_t = 0.0
-        if self._transition_state == "to_custom_night":
+        transition_zoom_t = 0.0
+        if self._transition_state in ("to_custom_night", "to_extras"):
             transition_t = min(1.0, self._transition_elapsed / self._transition_duration)
+            transition_zoom_t = transition_t
+        elif self._transition_state == "from_custom_night":
+            transition_t = 1.0 - min(1.0, self._transition_elapsed / self._transition_duration)
+            transition_zoom_t = 0.0
+        elif self._transition_state == "from_extras":
+            transition_t = 1.0 - min(1.0, self._transition_elapsed / self._transition_duration)
+        elif self._transition_state == "from_jumpscares":
+            transition_t = 1.0 - min(1.0, self._transition_elapsed / self._transition_duration)
 
         fit_scale = max(self.width / self.bg_asset.width, self.height / self.bg_asset.height)
         zoom_t = min(self._elapsed / self.startup_zoom_seconds, 1.0)
         eased_zoom = ease_out_cubic(zoom_t)
         zoom_multiplier = 1.08 - (0.08 * eased_zoom)
-        zoom_multiplier *= 1.0 + (self._transition_zoom * transition_t)
+        zoom_multiplier *= 1.0 + (self._transition_zoom * transition_zoom_t)
 
         render_scale = fit_scale * self.overscan_scale * zoom_multiplier
         draw_w = int(self.bg_asset.width * render_scale)
@@ -503,3 +652,5 @@ class MainMenuInterface(BaseInterface):
             sdlttf.TTF_CloseFont(self._custom_night_back_font)
             self._custom_night_back_font = None
         self._custom_night_menu.shutdown()
+        self._extras_menu.shutdown()
+        self._jumpscares_menu.shutdown()
