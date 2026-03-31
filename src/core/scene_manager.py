@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 from typing import Dict, Optional
 
@@ -17,6 +17,9 @@ class SceneManager:
 
     def register(self, name: str, scene: BaseScene) -> None:
         self._scenes[name] = scene
+
+    def get_scene(self, name: str) -> Optional[BaseScene]:
+        return self._scenes.get(name)
 
     def change(self, name: str) -> None:
         if name not in self._scenes:

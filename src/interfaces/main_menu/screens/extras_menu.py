@@ -30,7 +30,7 @@ class ExtrasMenu(BaseInterface):
         self.width = max(1, width)
         self.height = max(1, height)
 
-        self._video_player = VideoTexturePlayer(renderer, video_path, loop=True)
+        self._video_player = VideoTexturePlayer(renderer, video_path, loop=True, audio_enabled=False)
         self._characters = [
             ("Ricky", ricky_frames),
             ("Jolly", jolly_frames),

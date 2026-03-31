@@ -71,6 +71,13 @@ class MainMenuInterface(BaseInterface):
         self._extras_exiting = False
         self._jumpscares_exiting = False
 
+        # New game transition settings
+        self._new_game_transition_duration = 2.5
+        self._new_game_zoom_start = 0.0
+        self._new_game_zoom_duration = 2.5
+        self._new_game_buttons_fade_at = 0.0
+        self._new_game_fade_to_black_at = 0.0
+
         self._main_buttons_visibility = 0.0
         self._main_buttons_fade_seconds = 0.2
         self._main_buttons_offset = int(self.height * 0.02)
@@ -226,12 +233,23 @@ class MainMenuInterface(BaseInterface):
         self._transition_state = "to_extras"
         self._transition_elapsed = 0.0
 
+    def start_new_game_transition(self) -> None:
+        """Start the new game transition with slow zoom and fade."""
+        if self._transition_state or self._mode != "main":
+            return
+        self._transition_state = "to_new_game"
+        self._transition_elapsed = 0.0
+
+    def is_new_game_transition_complete(self) -> bool:
+        """Check if the new game transition has finished."""
+        return self._transition_state == "to_new_game" and self._transition_elapsed >= self._new_game_transition_duration
+
     def _should_show_main_buttons(self) -> bool:
         zoom_t = min(self._elapsed / max(0.001, self.startup_zoom_seconds), 1.0)
         return zoom_t >= 1.0
 
     def _update_main_button_visibility(self, dt: float) -> None:
-        if self._transition_state in ("to_custom_night", "to_extras"):
+        if self._transition_state in ("to_custom_night", "to_extras", "to_new_game"):
             target = 0.0
         elif not self._main_buttons_intro_done:
             if self._mode != "main":
@@ -267,6 +285,7 @@ class MainMenuInterface(BaseInterface):
         self._parallax.update(dt, self.width, self.height)
 
         if self._transition_state in (
+            "to_new_game",
             "to_custom_night",
             "to_extras",
             "from_extras",
@@ -275,8 +294,9 @@ class MainMenuInterface(BaseInterface):
             "from_jumpscares",
         ):
             self._transition_elapsed += dt
-            if self._transition_elapsed >= self._transition_duration:
-                self._transition_elapsed = self._transition_duration
+            duration = self._new_game_transition_duration if self._transition_state == "to_new_game" else self._transition_duration
+            if self._transition_elapsed >= duration:
+                self._transition_elapsed = duration
                 if self._transition_state == "to_custom_night":
                     self._transition_state = None
                     self._mode = "custom_night"
@@ -292,6 +312,10 @@ class MainMenuInterface(BaseInterface):
                     self._mode = "jumpscares"
                     self._jumpscares_exiting = False
                     self._jumpscares_menu.reset_fade()
+                    self._jumpscares_menu.reset_video()
+                elif self._transition_state == "to_new_game":
+                    # Keep this state so MenuScene can detect completion and transition scenes.
+                    pass
                 else:
                     self._transition_state = None
 
@@ -325,6 +349,8 @@ class MainMenuInterface(BaseInterface):
                 self._main_buttons_visibility = 1.0
                 self._main_buttons_draw_offset = 0
                 self._main_buttons_intro_done = True
+                # Reset extras menu fade and ensure Characters button is selected
+                self._extras_menu.reset_fade()
         elif self._mode == "options":
             self._options_menu.update(dt)
 
@@ -413,6 +439,9 @@ class MainMenuInterface(BaseInterface):
                 if button_id == "options":
                     self._mode = "options"
                     return {"type": "open_options"}
+                elif button_id == "new_game":
+                    self.start_new_game_transition()
+                    return {"type": "start_new_game"}
                 elif button_id == "continue":
                     self._mode = "night_selection"
                     self._night_selection_menu.active = True
@@ -585,7 +614,14 @@ class MainMenuInterface(BaseInterface):
 
         transition_t = 0.0
         transition_zoom_t = 0.0
-        if self._transition_state in ("to_custom_night", "to_extras"):
+        if self._transition_state == "to_new_game":
+            new_game_t = min(1.0, self._transition_elapsed / max(0.001, self._new_game_transition_duration))
+            zoom_elapsed = max(0.0, self._transition_elapsed - self._new_game_zoom_start)
+            transition_zoom_t = min(1.0, zoom_elapsed / max(0.001, self._new_game_zoom_duration))
+            fade_start_t = max(0.0, min(1.0, self._new_game_fade_to_black_at))
+            if new_game_t >= fade_start_t:
+                transition_t = (new_game_t - fade_start_t) / max(0.001, 1.0 - fade_start_t)
+        elif self._transition_state in ("to_custom_night", "to_extras"):
             transition_t = min(1.0, self._transition_elapsed / self._transition_duration)
             transition_zoom_t = transition_t
         elif self._transition_state == "from_custom_night":
@@ -600,7 +636,10 @@ class MainMenuInterface(BaseInterface):
         zoom_t = min(self._elapsed / self.startup_zoom_seconds, 1.0)
         eased_zoom = ease_out_cubic(zoom_t)
         zoom_multiplier = 1.08 - (0.08 * eased_zoom)
-        zoom_multiplier *= 1.0 + (self._transition_zoom * transition_zoom_t)
+        if self._transition_state == "to_new_game":
+            zoom_multiplier *= 1.0 + (0.18 * transition_zoom_t)
+        else:
+            zoom_multiplier *= 1.0 + (self._transition_zoom * transition_zoom_t)
 
         render_scale = fit_scale * self.overscan_scale * zoom_multiplier
         draw_w = int(self.bg_asset.width * render_scale)

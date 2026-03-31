@@ -12,6 +12,7 @@ from src.scenes.menu.audio import MenuAudioController
 from src.interfaces.common.assets.asset_loader import AssetLoader
 from src.interfaces.common.assets.asset_paths import get_interface_asset_paths
 from src.interfaces.main_menu.screens.screen import MainMenuInterface
+from src.scenes.loading_scene import LoadingScene
 
 if TYPE_CHECKING:
     from src.core.scene_manager import SceneManager
@@ -36,6 +37,7 @@ class MenuScene(BaseScene):
         self.quitting = False
         self.quit_fade_elapsed = 0.0
         self.quit_fade_duration = 1.0
+        self._new_game_requested = False
 
     def enter(self) -> None:
         self._load_assets()
@@ -135,6 +137,7 @@ class MenuScene(BaseScene):
             "open_jumpscares": self._on_ui_nav,
             "jumpscares_back": self._on_ui_nav,
             "volume_changed": self._on_volume_changed,
+            "start_new_game": self._on_start_new_game,
             "quit_game": self._on_quit,
         }
 
@@ -177,6 +180,9 @@ class MenuScene(BaseScene):
     def _on_quit(self, _action: dict) -> None:
         self.quitting = True
 
+    def _on_start_new_game(self, _action: dict) -> None:
+        self._new_game_requested = True
+
     def update(self, dt: float) -> None:
         if self.quitting:
             self.quit_fade_elapsed += dt
@@ -192,6 +198,13 @@ class MenuScene(BaseScene):
                 self.menu_intro_elapsed = 0.0
                 self._returning_from_custom_night = False
             self._sync_menu_mode_music()
+
+            if self._new_game_requested and self.menu_interface.is_new_game_transition_complete():
+                loading_scene = self.manager.get_scene("loading")
+                if isinstance(loading_scene, LoadingScene):
+                    loading_scene.set_load_steps([])
+                self.manager.change("loading")
+                return
 
         self.menu_intro_elapsed += dt
 

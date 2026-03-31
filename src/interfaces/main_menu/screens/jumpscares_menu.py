@@ -37,7 +37,7 @@ class JumpscaresMenu(BaseInterface):
             ("Mascot", video_paths[4]),
         ]
         self._current_index = 0
-        self._video_player = VideoTexturePlayer(renderer, self._entries[0][1], loop=True)
+        self._video_player = VideoTexturePlayer(renderer, self._entries[0][1], loop=False, audio_enabled=True)
 
         self._label_font_path = Path("assets/Fonts/sporty-pro-bold.otf")
         self._label_font_size = self._get_label_font_size()
@@ -112,6 +112,11 @@ class JumpscaresMenu(BaseInterface):
         self._exit_fade_active = False
         self._exit_fade_done = False
 
+    def reset_video(self) -> None:
+        """Reset the current video to the beginning."""
+        if self._video_player:
+            self._video_player.reset()
+
     def start_exit_fade(self) -> None:
         self._exit_fade_active = True
         self._exit_fade_done = False
@@ -128,7 +133,8 @@ class JumpscaresMenu(BaseInterface):
         self._video_player = VideoTexturePlayer(
             self.renderer,
             self._entries[self._current_index][1],
-            loop=True,
+            loop=False,
+            audio_enabled=True,
         )
 
     def update(self, dt: float) -> None:

@@ -1,4 +1,4 @@
-﻿from __future__ import annotations
+from __future__ import annotations
 
 import time
 from pathlib import Path
@@ -10,6 +10,8 @@ import sdl2.sdlttf as sdlttf
 
 from src.core.constants import SCREEN_HEIGHT, SCREEN_WIDTH, WINDOW_TITLE
 from src.core.scene_manager import SceneManager
+from src.scenes.gameplay_scene import GameplayScene
+from src.scenes.loading_scene import LoadingScene
 from src.scenes.menu_scene import MenuScene
 from src.systems.audio_manager import AudioManager
 
@@ -98,6 +100,12 @@ class Game:
             self.scene_manager.register("menu", MenuScene(
                 self.scene_manager, self.renderer, self.window, self.project_root
             ))
+            self.scene_manager.register("loading", LoadingScene(
+                self.scene_manager, self.renderer, self.window, self.project_root
+            ))
+            self.scene_manager.register("gameplay", GameplayScene(
+                self.scene_manager, self.renderer, self.project_root
+            ))
             self.scene_manager.change("menu")
 
             self.running = True
@@ -116,6 +124,11 @@ class Game:
                         self.scene_manager.handle_event(event)
 
                 self.scene_manager.update(dt)
+
+                if self.scene_manager.current_name == "loading":
+                    loading_scene = self.scene_manager.get_scene("loading")
+                    if isinstance(loading_scene, LoadingScene) and loading_scene.is_ready_for_gameplay():
+                        self.scene_manager.change("gameplay")
 
                 sdl2.SDL_SetRenderDrawColor(self.renderer, 0, 0, 0, 255)
                 sdl2.SDL_RenderClear(self.renderer)

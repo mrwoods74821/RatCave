@@ -38,7 +38,7 @@ class CustomNightMenu(BaseInterface):
         self.assets = assets
         self.back_font = back_font
 
-        self._video_player = VideoTexturePlayer(renderer, video_path, loop=True)
+        self._video_player = VideoTexturePlayer(renderer, video_path, loop=True, audio_enabled=False)
         self._fade_alpha = 255
         self._fade_speed = 320.0
         self._exit_fade_active = False
