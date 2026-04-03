@@ -61,6 +61,7 @@ class GameplayScene(BaseScene):
         self.flashlight_renderer.set_view_size(self.manager.game.width, self.manager.game.height)
 
     def exit(self) -> None:
+        self.flashlight_renderer.shutdown()
         self.asset_loader.destroy_all()
 
     def handle_event(self, event: sdl2.SDL_Event) -> None:
@@ -88,9 +89,22 @@ class GameplayScene(BaseScene):
             self._fade_in_elapsed = min(self._fade_in_duration, self._fade_in_elapsed + dt)
 
     def render(self) -> None:
+        # 1. Render dark background
         self.area_renderer.render()
-        self.flashlight_renderer.render(self.flashlight_controller.beam_angle_deg)
 
+        # 2. Render flashlight illumination (lit BG masked to beam cone)
+        if self.area_renderer.has_lit and self.area_renderer.lit_asset is not None:
+            lit_dst = self.area_renderer.get_draw_rect()
+            self.flashlight_renderer.render_illumination(
+                self.area_renderer.lit_asset.texture,
+                lit_dst,
+                self.flashlight_controller.beam_angle_deg,
+            )
+
+        # 3. Render beam glow + flashlight icon
+        self.flashlight_renderer.render_beam_and_icon(self.flashlight_controller.beam_angle_deg)
+
+        # 4. Fade-in overlay (from scene transition)
         fade_t = min(1.0, self._fade_in_elapsed / max(0.001, self._fade_in_duration))
         alpha = int((1.0 - fade_t) * 255)
         if alpha > 0:

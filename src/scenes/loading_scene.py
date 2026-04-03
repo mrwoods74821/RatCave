@@ -55,10 +55,28 @@ class LoadingScene(BaseScene):
         # Default load list for New Game flow (all files in assets/)
         self._load_steps = self._build_default_load_steps()
 
+    # Only load assets from gameplay-relevant directories.
+    _GAMEPLAY_SUBDIRS: list[str] = [
+        "Areas",
+        "Cameras",
+        "Fonts",
+        "Interfaces/Inventory",
+        "Sounds/SFX",
+        "Sounds/Ambience",
+    ]
+
     def _build_default_load_steps(self) -> list[Path]:
         if not self._assets_root.exists():
             return []
-        return sorted((p for p in self._assets_root.rglob("*") if p.is_file()), key=lambda p: p.as_posix())
+        steps: list[Path] = []
+        for subdir in self._GAMEPLAY_SUBDIRS:
+            target = self._assets_root / subdir
+            if not target.is_dir():
+                continue
+            for p in sorted(target.rglob("*"), key=lambda p: p.as_posix()):
+                if p.is_file():
+                    steps.append(p)
+        return steps
 
     def set_load_steps(self, steps: list[Path]) -> None:
         """Set the list of assets to load during this scene."""
