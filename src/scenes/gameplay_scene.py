@@ -82,7 +82,7 @@ class GameplayScene(BaseScene):
         self.flashlight_renderer.update(dt, self._mouse_x, self._mouse_y)
 
         anchor_x = self.flashlight_renderer.width // 2
-        anchor_y = int(self.flashlight_renderer._smooth_beam_y)
+        anchor_y = int(self.flashlight_renderer.beam_anchor_y)
         self.flashlight_controller.update(self._mouse_x, self._mouse_y, anchor_x, anchor_y)
 
         if self._fade_in_elapsed < self._fade_in_duration:
@@ -92,16 +92,7 @@ class GameplayScene(BaseScene):
         # 1. Render dark background
         self.area_renderer.render()
 
-        # 2. Render flashlight illumination (lit BG masked to beam cone)
-        if self.area_renderer.has_lit and self.area_renderer.lit_asset is not None:
-            lit_dst = self.area_renderer.get_draw_rect()
-            self.flashlight_renderer.render_illumination(
-                self.area_renderer.lit_asset.texture,
-                lit_dst,
-                self.flashlight_controller.beam_angle_deg,
-            )
-
-        # 3. Render beam glow + flashlight icon
+        # 2. Render beam glow + flashlight icon
         self.flashlight_renderer.render_beam_and_icon(self.flashlight_controller.beam_angle_deg)
 
         # 4. Fade-in overlay (from scene transition)
